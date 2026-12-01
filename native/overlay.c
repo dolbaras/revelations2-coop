@@ -59,12 +59,14 @@ static const wchar_t *face_name(int cls)
 
 static void gdi_free(void);
 static void banner_free(void);
+static void tag_free(void);
 static void rt_free(void);
 void overlay_release(void)
 {
     rt_free();
     gdi_free();
     banner_free();
+    tag_free();
     for (unsigned i = 0; i < sizeof g_fonts / sizeof g_fonts[0]; i++)
         if (g_fonts[i].f) ID3DXFont_Release(g_fonts[i].f), memset(&g_fonts[i], 0, sizeof g_fonts[i]);
     if (g_sprite) ID3DXSprite_Release(g_sprite), g_sprite = NULL;
@@ -1551,6 +1553,140 @@ int overlay_banner_measure(const char *utf8, int lang, int bb_w, int bb_h, int *
     if (G.dc == dc) G.dc = NULL;
     if (dc) DeleteDC(dc);
     return w;
+}
+
+
+/* 0.3.4: the mod's name tag of the title menus (owner request 2026-11-24, as the other co-op mods show theirs): two small lines (name + version, address of the repository) in a
+ * small dark badge in the bottom-left corner of the back buffer (not the top left: the title menus put their title and list there). Same technique as the banner (GDI bitmap -> UpdateSurface -> StretchRect, 1:1, never
+ * stretched, no render state); the size follows the back buffer's height only. Name, version and address are not translated. */
+static struct {
+    HDC dc;
+    HBITMAP bmp;
+    unsigned *px;
+    int w, h, bbh;
+    IDirect3DSurface9 *sys, *def;
+    D3DFORMAT fmt;
+    char text[300];
+    int have;
+} TG;
+
+static void tag_free(void)
+{
+    if (TG.sys) IDirect3DSurface9_Release(TG.sys);
+    if (TG.def) IDirect3DSurface9_Release(TG.def);
+    if (TG.dc) DeleteDC(TG.dc);
+    if (TG.bmp) DeleteObject(TG.bmp);
+    memset(&TG, 0, sizeof TG);
+}
+
+/* 0.3.4: the tag's text in the game's OWN menu face (the sys_eng atlas the lobby and the pause page read, gametex.c): rt_line draws through s_put into G.px, so the badge's bitmap stands in for
+ * G for the length of the call (scale 1, no offset). width_out != NULL measures only. 1 = drawn / measured with the game's face, 0 = a glyph or the archive is missing (GDI keeps the line) */
+static int tag_rt_line(const wchar_t *ws, int n, unsigned *px, int w, int h, float x, float y, float bw, float bh, float pxd, unsigned rgb, float *width_out)
+{
+    unsigned *spx = G.px;
+    int sw = G.w, sh = G.h, scls = g_cls;
+    float ssc = g_scale, sox = g_ox, soy = g_oy;
+    G.px = px, G.w = w, G.h = h, g_scale = 1.0f, g_ox = g_oy = 0.0f, g_cls = 0;
+    rt_init();
+    int ok = RT.ok && n > 0 && rt_line(ws, n, x, y, bw, bh, pxd, 1, rgb, SA_LEFT, 0.0f, 0, width_out);
+    G.px = spx, G.w = sw, G.h = sh, g_cls = scls, g_scale = ssc, g_ox = sox, g_oy = soy;
+    return ok;
+}
+
+void overlay_tag(void *vdev, const char *line1, const char *line2)
+{
+    IDirect3DDevice9 *dev = (IDirect3DDevice9 *)vdev;
+    if (!dev || !line1 || !line1[0] || g_mode != 3) return;
+    IDirect3DSurface9 *bb = NULL;
+    D3DSURFACE_DESC desc;
+    if (FAILED(IDirect3DDevice9_GetBackBuffer(dev, 0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) || !bb) return;
+    IDirect3DSurface9_GetDesc(bb, &desc);
+    char key[300];
+    snprintf(key, sizeof key, "%s\n%s", line1, line2 ? line2 : "");
+    if (TG.bbh != (int)desc.Height || TG.fmt != desc.Format || !TG.dc || strcmp(TG.text, key) != 0) {
+        tag_free();
+        int fh = (int)(desc.Height * 0.026f + 0.5f);
+        if (fh < 15) fh = 15;
+        wchar_t w1[200], w2[200];
+        w1[0] = w2[0] = 0;
+        int n1 = MultiByteToWideChar(CP_UTF8, 0, line1, -1, w1, 199) - 1;
+        int n2 = (line2 && line2[0]) ? MultiByteToWideChar(CP_UTF8, 0, line2, -1, w2, 199) - 1 : 0;
+        if (n1 < 0) n1 = 0;
+        if (n2 < 0) n2 = 0;
+        /* the game's own face first: both lines measured; the GDI face only when the game's material is not there */
+        float rw1 = 0, rw2 = 0;
+        int use_rt = tag_rt_line(w1, n1, NULL, 0, 0, 0, 0, 0, 0, (float)fh, 0, &rw1) && (n2 == 0 || tag_rt_line(w2, n2, NULL, 0, 0, 0, 0, 0, 0, (float)fh, 0, &rw2));
+        HFONT f = use_rt ? NULL : gdi_font(fh, 0, 0);
+        HDC sdc = GetDC(NULL);
+        HDC dc = CreateCompatibleDC(sdc);
+        RECT r1 = {0, 0, 0, 0}, r2 = {0, 0, 0, 0};
+        if (use_rt) {
+            r1.right = (LONG)(rw1 + 1.0f), r2.right = (LONG)(rw2 + 1.0f);
+        } else if (f && dc) {
+            HGDIOBJ old = SelectObject(dc, f);
+            DrawTextW(dc, w1, -1, &r1, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            if (w2[0]) DrawTextW(dc, w2, -1, &r2, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(dc, old);
+        }
+        int pad = fh / 2, lh = fh + fh / 4;
+        int tw = (int)(r1.right > r2.right ? r1.right : r2.right);
+        int bw = tw + 2 * pad, bh = pad * 2 + lh * (w2[0] ? 2 : 1);
+        BITMAPINFO bi;
+        memset(&bi, 0, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader, bi.bmiHeader.biWidth = bw, bi.bmiHeader.biHeight = -bh, bi.bmiHeader.biPlanes = 1, bi.bmiHeader.biBitCount = 32, bi.bmiHeader.biCompression = BI_RGB;
+        TG.dc = dc;
+        TG.bmp = CreateDIBSection(sdc, &bi, DIB_RGB_COLORS, (void **)&TG.px, NULL, 0);
+        ReleaseDC(NULL, sdc);
+        if ((!use_rt && !f) || !TG.dc || !TG.bmp || !TG.px || tw <= 0 || FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(dev, (UINT)bw, (UINT)bh, desc.Format, D3DPOOL_SYSTEMMEM, &TG.sys, NULL)) ||
+            FAILED(IDirect3DDevice9_CreateOffscreenPlainSurface(dev, (UINT)bw, (UINT)bh, desc.Format, D3DPOOL_DEFAULT, &TG.def, NULL))) {
+            g_fail_tex++;
+            r2_log("overlay: tag: cannot create the badge (%dx%d, format %d)", bw, bh, (int)desc.Format);
+            tag_free();
+            IDirect3DSurface9_Release(bb);
+            return;
+        }
+        SelectObject(TG.dc, TG.bmp);
+        TG.w = bw, TG.h = bh, TG.bbh = (int)desc.Height, TG.fmt = desc.Format;
+        for (size_t i = 0, n = (size_t)bw * (size_t)bh; i < n; i++) TG.px[i] = 0xFF0C0807u;
+        for (int y = 0; y < bh; y++) TG.px[(size_t)y * (size_t)bw] = 0xFFC8691Eu;   /* a thin accent line on the left edge */
+        if (use_rt) {   /* the menu face of the game: warm white name line, grey address line (the colours of the pause menu's rows / info lines) */
+            tag_rt_line(w1, n1, TG.px, bw, bh, (float)pad, (float)pad, (float)tw, (float)lh, (float)fh, S_HOT, NULL);
+            if (n2) tag_rt_line(w2, n2, TG.px, bw, bh, (float)pad, (float)(pad + lh), (float)tw, (float)lh, (float)fh, S_INFO, NULL);
+            static int logged;
+            if (!logged++) r2_log("overlay: tag drawn in the game's own face (sys_eng), %dx%d, text %d px", bw, bh, fh);
+        } else {
+            HGDIOBJ old = SelectObject(TG.dc, f);
+            SetBkMode(TG.dc, TRANSPARENT);
+            SetTextColor(TG.dc, RGB(0xF2, 0xE4, 0xCC));
+            RECT t1 = {pad, pad, bw - pad, pad + lh};
+            DrawTextW(TG.dc, w1, -1, &t1, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            if (w2[0]) {
+                SetTextColor(TG.dc, RGB(0xA8, 0x9C, 0x88));
+                RECT t2 = {pad, pad + lh, bw - pad, pad + 2 * lh};
+                DrawTextW(TG.dc, w2, -1, &t2, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+            }
+            SelectObject(TG.dc, old);
+            r2_log("overlay: tag drawn in the fallback face (the game's archives were not readable)");
+        }
+        for (size_t i = 0, n = (size_t)bw * (size_t)bh; i < n; i++) TG.px[i] |= 0xFF000000u;
+        D3DLOCKED_RECT lr;
+        if (SUCCEEDED(IDirect3DSurface9_LockRect(TG.sys, &lr, NULL, 0))) {
+            for (int y = 0; y < bh; y++) memcpy((unsigned char *)lr.pBits + (size_t)y * (size_t)lr.Pitch, TG.px + (size_t)y * (size_t)bw, (size_t)bw * 4);
+            IDirect3DSurface9_UnlockRect(TG.sys);
+            if (SUCCEEDED(IDirect3DDevice9_UpdateSurface(dev, TG.sys, NULL, TG.def, NULL))) {
+                TG.have = 1;
+                snprintf(TG.text, sizeof TG.text, "%s", key);
+            }
+        }
+    }
+    if (TG.have) {
+        int m = TG.h / 3;   /* bottom left: the title menus' own title and list start at the top left (a badge there covered "CAMPAIGN" / "MAIN MENU"), the bottom band's left part is empty on all three screens */
+        int top = (int)desc.Height - m - TG.h;
+        if (top < 0) top = 0;
+        RECT dst = {m, top, m + TG.w, top + TG.h};
+        IDirect3DDevice9_StretchRect(dev, TG.def, NULL, bb, &dst, D3DTEXF_NONE);
+    }
+    IDirect3DSurface9_Release(bb);
 }
 
 int overlay_available(void) { return load_d3dx(); }

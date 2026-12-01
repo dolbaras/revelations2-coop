@@ -1145,6 +1145,24 @@ int cs_set_session(cs_t *s, const cp_session *ss)
     return ok;
 }
 
+/* 0.3.4 (pause menu): the host changes the downed / revive rule (flags bits 0..2) while the game runs; guests apply CP_SESSION in any phase. 1 = done */
+int cs_set_flags_live(cs_t *s, int flags)
+{
+    int ok = 0;
+    EnterCriticalSection(&s->lock);
+    if (s->role == CN_ROLE_HOST && (s->phase == CP_PHASE_LOADING || s->phase == CP_PHASE_PLAYING)) {
+        s->session.flags = (uint8_t)((s->session.flags & ~7u) | ((unsigned)flags & 7u));
+        cp_msg m;
+        memset(&m, 0, sizeof m);
+        m.type = CP_SESSION, m.u.session = s->session;
+        broadcast(s, CP_CH_CONTROL, 1, &m, -1);
+        note(s, CS_N_SESSION, -1, 0, 0, NULL, NULL);
+        ok = 1;
+    }
+    LeaveCriticalSection(&s->lock);
+    return ok;
+}
+
 int cs_start(cs_t *s, int force, char *err, size_t esz)
 {
     int ok = 0;
@@ -1513,6 +1531,13 @@ int cs_command(cs_t *s, const char *line, char *out, size_t size)
             ss.episode = (uint8_t)ep, ss.part = (uint8_t)part, ss.difficulty = (uint8_t)diff, ss.flags = (uint8_t)fl, ss.game_type = (uint8_t)gt;
             snprintf(out, size, cs_set_session(s, &ss) ? "session: episode %u part %u difficulty %u flags %u game type %u" : "cannot change the session now (host, lobby)", ep, part, diff, fl, gt);
         } else snprintf(out, size, "session: episode %u part %u difficulty %u flags %u game type %u (net session <ep> <part> <diff> [flags [game type]])", ep, part, diff, fl, gt);
+    } else if (!strcmp(cmd, "sflags")) {   /* sflags <0..7>: the host's downed rule while the game runs (pause menu page, 0.3.4) */
+        int fl = -1;
+        sscanf(arg, "%d", &fl);
+        cp_session ss;
+        cs_session_get(s, &ss);
+        if (fl < 0) snprintf(out, size, "session flags %u", ss.flags);
+        else snprintf(out, size, cs_set_flags_live(s, fl) ? "session flags now %d" : "cannot change the flags now (host, loading or playing)", fl);
     } else if (!strcmp(cmd, "event") || !strcmp(cmd, "say")) {
         unsigned kind = !strcmp(cmd, "say") ? CP_EV_TEXT : CP_EV_USER;
         if (!strcmp(cmd, "event")) { sscanf(arg, "%u", &kind); skip_word(&arg); }

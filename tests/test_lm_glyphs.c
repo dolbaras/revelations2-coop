@@ -49,8 +49,10 @@ int main(int argc, char **argv)
             printf("FAIL: %s: the glyph lookup does not discriminate\n", lobby_lang_names[lang]);
             fails++;
         }
-        static const int texts[2] = {LT_END_COOP, LT_END_COOP_HELP};
-        for (int t = 0; t < 2; t++) {
+        /* 0.3.4: the co-op settings page of the pause menu is drawn by the same GUI: every own text it can show (the stock ones are the game's own glyphs by definition) */
+        static const int texts[] = {LT_END_COOP, LT_END_COOP_HELP, LT_PP_ROW, LT_PP_ROW_HELP, LT_PP_OFF, LT_PP_NOLIMIT, LT_PP_SECS, LT_PP_CONTROLS, LT_PP_AUTO, LT_PP_KBM, LT_PP_PAD,
+                                    LT_PP_SPLIT, LT_PP_SPLIT_END, LT_PP_LAYOUT, LT_PP_LAYOUT_TB, LT_PP_LAYOUT_SBS, LT_DOWNED, LT_KICK, LT_MS};
+        for (unsigned t = 0; t < sizeof texts / sizeof texts[0]; t++) {
             const char *s = lobby_own_text(texts[t], lang), *p = s;
             while (*p) {
                 unsigned cp = utf8_next(&p);

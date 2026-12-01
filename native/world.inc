@@ -540,9 +540,11 @@ static void w_orphan_reset(void);   /* below: the orphan table of the replicas (
 static void w_orphan_status(char *out, int size);
 #include "story.inc"
 #include "scene.inc"   /* scene032: the cutscene sync (needs story.inc; door.inc calls scene_door_veto) */
+#include "pgate.inc"   /* 0.3.4: the partner gate of the stage change (needs scene.inc: sc_partner; scen.inc reports the hold) */
 #include "door.inc"
 #include "objsync.inc"
 #include "scen.inc"
+#include "kbsplit.inc"   /* 0.3.4: keyboard + mouse player 1 and one pad player 2 in the game's own split screen (off by default; needs kbm_patch, coop_game.inc) */
 
 /* Stage 6i: until now the story sync of stage 6 ran only in lab sessions that set REV2_WORLD=1 and typed `net w sf sync 1` / `net w doors coop 2`: a player who starts a co-op game from the menu got puppets and nothing else (no
  * enemy replicas, no scenario flag sync, no co-op door replay, no kill-credit guard). When a session starts (or this PC joins a running one) the three switches are the defaults. A lab run that wants its own set-up exports
@@ -688,6 +690,7 @@ static int w_install(void)
     }
     story_install(&ok);
     scene_install(&ok);
+    pgate_install();
     scen_install(&ok);
     for (int i = 0; i < W_NVT; i++) {   /* slot 234 of every enemy class vtable (checked against the value read from the image) */
         unsigned slot = w_vts[i].vt + 4 * 234, cur = 0;

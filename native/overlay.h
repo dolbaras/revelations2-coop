@@ -20,6 +20,7 @@ void overlay_release(void);                                  /* before IDirect3D
 void overlay_banner(void *d3d9_device, const char *utf8_text, int lang);   /* stage 6i: an opaque one-line strip across the top of the back buffer (GDI backend only) */
 /* mouse: maps a point of the game window's client area (client_w x client_h pixels) to the virtual 1920x1080 layout and returns the row of the last
  * drawn scene under it or -1; *vx / *vy get the virtual position (for the pointer the overlay draws) */
+void overlay_tag(void *d3d9_device, const char *line1, const char *line2);   /* 0.3.4: the mod's name tag of the title menus: a small badge in the bottom-left corner (GDI backend only; the title menus put their title and list at the top left) */
 int overlay_row_at_client(int px, int py, int client_w, int client_h, int *vx, int *vy);
 /* backends: mode 3 = GDI bitmap blitted with StretchRect (default, touches no render state), 2 = D3DX sprite and font, 1 = sprite rectangles only, 0 = draw nothing; trace = log the steps of the next frames */
 void overlay_set_mode(int mode);

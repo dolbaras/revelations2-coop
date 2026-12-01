@@ -41,6 +41,13 @@ static int w_install(void);
 static int g_sc_on;                                          /* scene032 (scene.inc): the cutscene sync */
 static void scene_on_event(const cp_event *e);
 static void scene_frame(void);
+static void pgate_on_event(const cp_event *e);   /* pgate.inc (0.3.4) */
+static void pgate_frame(void);
+static void ks_frame(void);   /* kbsplit.inc (0.3.4) */
+static void lay_frame(void);   /* splitlay.inc (0.3.4) */
+static void lay_command(const char *arg, char *out, int size);
+static void ks_command(const char *arg, char *out, int size);
+static void pgate_command(const char *arg, char *out, int size);
 static void scene_session_start(void);
 static void scene_command(const char *arg, char *out, int size);
 static int scene_owns_view(void);
@@ -118,8 +125,9 @@ static void net_log_sink(const char *line) { r2_log(NETLOG_PREFIX "%s", line); }
  * the word that is global in the game selects the local human's device. Real XInput pads are passed through to the local slot by testmode.c (pad_human); a pad that is
  * being used sets the word back to 0 here. REV2_INPUT=auto|pad|kbm (default auto) or `net input`. */
 #define KBM_GUARD 0x98861Cu
-static int g_kbm_patched, g_input_pref = 2;   /* 0 pad only, 1 keyboard+mouse only, 2 auto */
+static int g_kbm_patched, g_input_pref = 2, g_ks_applied;   /* g_ks_applied: kbsplit.inc (0.3.4) owns the input word */   /* 0 pad only, 1 keyboard+mouse only, 2 auto */
 static unsigned g_input_writes;
+int coop_input_pref(void) { return g_input_pref; }   /* 0.3.4: the pause menu's co-op page shows it (menu.c) */
 
 static int kbm_patch(int on)
 {
@@ -148,7 +156,7 @@ static unsigned story_block(void);
 static void input_pass(void)
 {
     unsigned sb = story_block();
-    if (!sb || !g_kbm_patched) return;
+    if (!sb || !g_kbm_patched || g_ks_applied) return;
     unsigned now = GetTickCount(), act = testmode_pad_activity();
     int want = g_input_pref == 0 ? 0 : g_input_pref == 1 ? 1 : (act && (int)(now - act) < 2500) ? 0 : -1;
     if (want >= 0 && (int)rd32(sb + 0x15C4BC) != want) {
@@ -787,6 +795,7 @@ static void handle_notes(void)
         if (!have) break;
         if (ev.kind == CP_EV_USER + 0x70) { retry_on_event(&ev); continue; }   /* RETRY: in any glue state (see warp.inc) */
         if (ev.kind == CP_EV_USER + 0x71) { sh_ok_on_event(&ev); continue; }   /* HALF_OK (0.3.1 R1): in any glue state */
+        if (ev.kind == CP_EV_USER + 0x73) { pgate_on_event(&ev); continue; }   /* PGATE (0.3.4): the partner's call, in any glue state */
         if (ev.kind == CP_EV_USER + 0x72) { scene_on_event(&ev); continue; }   /* SCENE_SYNC (scene032): in any glue state (the movies play inside loads) */
         if (ev.kind == CP_EV_USER + 0x27 && g_sc_on && g_state >= G_SETUP && g_state != G_RUN && game_in_episode()) { w_on_event(&ev); continue; }   /* scene032 (live sc032a): the
                                                      partner's SCENE also while this PC's glue still sets up / waits after the load (the game plays: the opening scene came 4 s later here) */
@@ -904,6 +913,8 @@ static void coop_game_frame(void)
     net_env_autostart();
     if (g_w_env && !g_w_on && w_install()) g_w_on = 1;
     scen_tick();
+    lay_frame();   /* 0.3.4: the split-screen layout (splitlay.inc) */
+    ks_frame();   /* 0.3.4: keyboard + mouse for player 1 and one pad for player 2 in the game's split screen (off by default) */
     downed_probe();   /* reads only; nothing happens unless a test instance armed it */
     if (!g_cs) return;
     cs_set_pflags(g_cs, coopsave_pflags());   /* 0.2.1: the co-op save bits this PC advertises (a guest's HELLO, the host's row) */
@@ -913,6 +924,7 @@ static void coop_game_frame(void)
     cs_poll(g_cs);
     handle_notes();
     scene_frame();   /* scene032: CAPS / clock pings, the movie's end, the skip strips (nothing while `net scene 0`) */
+    pgate_frame();   /* 0.3.4: the partner gate's strip and call (nothing while `net pgate 0`) */
     if (!cs_active(g_cs)) {
         if (g_state != G_OFF) {
             if (g_state >= G_SETUP) release_puppet();
@@ -1144,6 +1156,12 @@ int coop_net_command(const char *arg, char *out, int size)
         sscanf(rest, "%d %d", &a, &b);
         g_die_with = a != 0, g_auto_retry = b != 0;
         snprintf(out, size, "partner death ends my run: %d, retry follows the partner: %d (deaths taken over %u)", g_die_with, g_auto_retry, g_died_with);
+    } else if (!strcmp(cmd, "lay")) {   /* net lay [0|1|hud ..|log n|now|inst]: the split-screen layout, 0 stock, 1 side by side (splitlay.inc, 0.3.4) */
+        lay_command(rest, out, size);
+    } else if (!strcmp(cmd, "splitkb")) {   /* net splitkb [0|1]: kbsplit.inc, keyboard + mouse player 1 and one pad player 2 in the game's own split screen */
+        ks_command(rest, out, size);
+    } else if (!strcmp(cmd, "pgate")) {   /* net pgate [0|1|wait <s>|call]: the partner gate of the stage change (pgate.inc, 0.3.4) */
+        pgate_command(rest, out, size);
     } else if (!strcmp(cmd, "scene")) {   /* net scene [0|1]: scene032, the cutscene sync (scene.inc); 0 = the behaviour of rel032 */
         scene_command(rest, out, size);
     } else if (!strcmp(cmd, "hold")) {   /* net hold [0|1]: the watcher that frees my character from a hold whose holder is gone / dead / past the cap (hold_watch, 6g); counters */

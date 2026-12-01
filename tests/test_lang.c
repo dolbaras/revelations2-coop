@@ -39,7 +39,9 @@ static const char *const NAMES[LT_COUNT] = {
     ENUM_NAME(LT_HOST_NET_HINT), ENUM_NAME(LT_END_COOP), ENUM_NAME(LT_END_COOP_HELP), ENUM_NAME(LT_REF_GONE), ENUM_NAME(LT_REF_DENIED), ENUM_NAME(LT_REF_NOLOBBY),
     ENUM_NAME(LT_REF_NOTCOOP), ENUM_NAME(LT_REF_STEAM_NOANSWER), ENUM_NAME(LT_MS), ENUM_NAME(LT_CONTINUE), ENUM_NAME(LT_CONT_NEED),
     ENUM_NAME(LT_EP_STRUGGLE), ENUM_NAME(LT_EP_LITTLE), ENUM_NAME(LT_EVGENY), ENUM_NAME(LT_DARK_NATALIA),
-    ENUM_NAME(LT_SKIP_WAIT), ENUM_NAME(LT_SKIP_PARTNER),
+    ENUM_NAME(LT_SKIP_WAIT), ENUM_NAME(LT_SKIP_PARTNER), ENUM_NAME(LT_GATE_WAIT), ENUM_NAME(LT_GATE_ME), ENUM_NAME(LT_GATE_CALL),
+    ENUM_NAME(LT_PP_ROW), ENUM_NAME(LT_PP_ROW_HELP), ENUM_NAME(LT_PP_OFF), ENUM_NAME(LT_PP_NOLIMIT), ENUM_NAME(LT_PP_SECS), ENUM_NAME(LT_PP_CONTROLS), ENUM_NAME(LT_PP_AUTO),
+    ENUM_NAME(LT_PP_KBM), ENUM_NAME(LT_PP_PAD), ENUM_NAME(LT_PP_SPLIT), ENUM_NAME(LT_PP_SPLIT_END), ENUM_NAME(LT_PP_LAYOUT), ENUM_NAME(LT_PP_LAYOUT_TB), ENUM_NAME(LT_PP_LAYOUT_SBS),
 };
 
 /* the (text, language) pairs whose word is the English one in that language too; "all" = every language. Language codes as L[] */
@@ -56,7 +58,11 @@ static const struct { int text; const char *langs; } SAME[] = {
     {LT_NO, "ita spa"},                                       /* "No" */
     {LT_MS, "fre ita ger spa pol ptB"},                       /* "%s ms": the unit symbol */
     {LT_EVGENY, "fre ita ger spa pol ptB"},                   /* the name "Evgeny" (the game's own, Latin letters in these languages; Russian and the CJK ones differ) */
-    {LT_DARK_NATALIA, "fre ita"},                             /* the game's own French and Italian "Dark Natalia" */
+    {LT_DARK_NATALIA, "fre ita"},
+    {LT_PP_SECS, "fre ita ger spa pol ptB"},                 /* "%s s": the unit symbol */
+    {LT_PP_AUTO, "fre ita ger spa pol ptB"},                 /* "Auto" */
+    {LT_PP_PAD, "ita ger"},                                   /* "Gamepad" */
+
 };
 
 static int lang_of(const char *code)

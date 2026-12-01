@@ -60,6 +60,16 @@ enum lobby_text {
     /* ---- 0.3.2 scene032: the skip vote of a cutscene (own strips; the cutscene word is the game's own of each language, m33 #25 / m36 #480) ---- */
     LT_SKIP_WAIT,     /* this player pressed skip: one %s = the partner's name */
     LT_SKIP_PARTNER,  /* the partner pressed skip: one %s = the partner's name */
+    /* ---- 0.3.4 partner gate: the stage change holds for the partner (pgate_logic.h); one %s = the partner's name each ---- */
+    LT_GATE_WAIT,     /* this PC's area change waits for the partner (strip; the call key is named in it) */
+    LT_GATE_ME,       /* the partner's area change waits for this PC's human */
+    LT_GATE_CALL,     /* the partner called */
+    /* ---- 0.3.4 pause-menu co-op settings page (pausepanel_logic.h) ---- */
+    LT_PP_ROW, LT_PP_ROW_HELP,   /* the pause menu's row (and the page title) and its help line, drawn by the GAME's GUI font */
+    LT_PP_OFF, LT_PP_NOLIMIT, LT_PP_SECS,   /* the downed rule's values (LT_PP_SECS: one %s = 30 / 60 / 120) */
+    LT_PP_CONTROLS, LT_PP_AUTO, LT_PP_KBM, LT_PP_PAD,   /* the input device row */
+    LT_PP_SPLIT, LT_PP_SPLIT_END,   /* stock pause rows "Split Screen" / "End Split Screen" (m09 #59 / #119) */
+    LT_PP_LAYOUT, LT_PP_LAYOUT_TB, LT_PP_LAYOUT_SBS,   /* the split-screen layout row (splitlay.inc): label, "Top and bottom" (the game's own two views), "Side by side" */
     LT_COUNT
 };
 /* the own text for a backend's English failure reason (coop_steam.c "Steam: ..."; CS_N_REFUSED a = 0), -1 when none fits (the caller then shows no reason) */

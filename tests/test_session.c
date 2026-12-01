@@ -176,6 +176,23 @@ static void test_handshake_lobby_start(void)
     CHECK(cs_phase(h.s) == CP_PHASE_PLAYING && cs_phase(c.s) == CP_PHASE_PLAYING);
     CHECK(h.count[CS_N_GO] == 1 && c.count[CS_N_GO] == 1);
 
+    /* 0.3.4 (pause menu page): the host changes the downed rule while the game runs; the guest follows; the guest cannot; other bits stay; not in the lobby phase */
+    {
+        cp_session s0, s1;
+        cs_session_get(h.s, &s0);
+        unsigned before_other = s0.flags & ~7u;
+        CHECK(!cs_set_flags_live(c.s, 3));
+        CHECK(cs_set_flags_live(h.s, 1 | (3 << 1)));
+        step(60);
+        cs_session_get(c.s, &s1);
+        CHECK((s1.flags & 7u) == (1u | (3u << 1)) && (s1.flags & ~7u) == before_other && s1.episode == s0.episode && s1.id == s0.id);
+        CHECK(cs_set_flags_live(h.s, 0));
+        step(60);
+        cs_session_get(c.s, &s1);
+        CHECK((s1.flags & 7u) == 0 && (cs_session_get(h.s, &s0), (s0.flags & 7u) == 0));
+        CHECK(c.count[CS_N_SESSION] >= 3);
+    }
+
     /* heartbeats give an RTT (sim delay 0 -> 0..10 ms) */
     step(2500);
     CHECK(cs_player(h.s, 1, &pi) && pi.rtt_ms >= 0 && pi.rtt_ms <= 20);

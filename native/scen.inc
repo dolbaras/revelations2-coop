@@ -674,7 +674,7 @@ static void scen_bgl_command(const char *arg, char *out, int size)
     }
     if (!strncmp(arg, "gate", 4)) {   /* net w bgl gate [0|1]: the story stage change waits until every human stands on the new stage's floor (6j) */
         if (arg[4] == ' ' && (arg[5] == '0' || arg[5] == '1')) g_stage_gate = arg[5] - '0';
-        snprintf(out, size, "stage gate %s (hook %s): holds %u frames, released %u, timeouts %u (limit %u ms), waiting jumps applied at the timeout %u", g_stage_gate ? "ON" : "off", o_epi_upd ? "installed" : "NOT installed", g_gate_holds, g_gate_releases, g_gate_timeouts, BGL_GATE_MS, g_gate_jump_applied);
+        snprintf(out, size, "stage gate %s (hook %s): holds %u frames, released %u, timeouts %u (limit %u ms), waiting jumps applied at the timeout %u", g_stage_gate ? "ON" : "off", o_epi_upd ? "installed" : "NOT installed", g_gate_holds, g_gate_releases, g_gate_timeouts, pg_limit_ms(), g_gate_jump_applied);
         return;
     }
     if (!strncmp(arg, "hit", 3) || !strncmp(arg, "set", 3)) {   /* net w bgl hit <stage> <block> [...]: what the zone code does after a zone hit, with the named blocks added to the current list (up to five in all); net w bgl set <stage> <block> [...] (6n): the same, but the named blocks REPLACE the list (what the zone code does when the human is in another place) */
@@ -920,15 +920,17 @@ static __attribute__((thiscall)) void h_epi_update(unsigned self)
                 if ((int)rd32(p + 0x3F54) != target) { wait_for = slot; break; }
             }
             unsigned now = GetTickCount();
+            const unsigned gate_ms = pg_limit_ms();   /* 0.3.4: 90 s by default (25 s with `net pgate 0`), pgate_logic.h */
             if (wait_for >= 0) {
                 if (!g_gate_since) g_gate_since = now ? now : 1;
-                if (now - g_gate_since < BGL_GATE_MS) {
+                if (now - g_gate_since < gate_ms) {
+                    pg_gate_report(wait_for, target, now, g_gate_since);
                     wr(self + 0x30, &target, 4);
                     faked = 1;
                     if (!g_gate_holds && g_gate_logs < 30) g_gate_logs++, r2_log(W_LOG "stage gate: slot 0 stands on a stage %d floor (area %d), the human of slot %d does not yet: the change waits", target, cur, wait_for);
                     g_gate_holds++;
                 } else {
-                    if (!g_gate_timeouts || now - g_gate_since < BGL_GATE_MS + 500) {
+                    if (!g_gate_timeouts || now - g_gate_since < gate_ms + 500) {
                         g_gate_timeouts++;
                         /* 0.3.2 (warp_logic.h, pair run g032r5n): a jump of the partner into this very stage that this PC could not take is applied now (restart: the human moves with the stage)
                          * instead of the bare area change under the human; the area stays where it is for WL_GT_KEEP_MS while that restart takes hold (then the old behaviour) */

@@ -85,6 +85,11 @@ if ./build/test_pickup_pregrant.exe > build/test_pickup_pregrant.txt; then echo 
 if ./build/test_gate.exe > build/test_gate.txt; then tail -1 build/test_gate.txt; else grep "^FAIL" build/test_gate.txt; echo "FAIL: test_gate"; exit 1; fi
 "$ZIG" cc $CF -DWL_MODEL_BEFORE_G032 -o build/test_gate_pre.exe test_gate.c
 if ./build/test_gate_pre.exe > build/test_gate_pre.txt; then echo "FAIL: test_gate passes on the model of 0.3.1 (the area change always goes ahead)"; exit 1; fi
+# pgate034 (0.3.4): the partner gate of the stage change (native/pgate_logic.h): the hold's strip, the call, the player's hold limit; built as 0.3.3 (25 s, silent, no call) the checks have to fail
+"$ZIG" cc $CF -o build/test_pgate.exe test_pgate.c
+if ./build/test_pgate.exe > build/test_pgate.txt; then tail -1 build/test_pgate.txt; else grep "^FAIL" build/test_pgate.txt; echo "FAIL: test_pgate"; exit 1; fi
+"$ZIG" cc $CF -DPG_MODEL_033 -o build/test_pgate_033.exe test_pgate.c
+if ./build/test_pgate_033.exe > build/test_pgate_033.txt; then echo "FAIL: test_pgate passes on the model of 0.3.3 (silent 25 s hold, no call)"; exit 1; fi
 # scene032 (notes: the owner saw cutscenes out of step between the PCs): the stock start points 7 / 8 hold for the partner, the skip vote of both players, one start per
 # in-engine scene and PC, the door mirror moves a scene set model only forward (native/scene_logic.h); built as rel032 (no kind 7, kind 8 only while the glue ran, one PC skips alone,
 # the hash dedupe, backward door steps) the checks have to fail
@@ -205,6 +210,12 @@ if ./build/test_resil.exe > build/test_resil.txt; then tail -1 build/test_resil.
 # reason of coop_steam.c, and (with the game folder) the caption the game itself shows in each language
 "$ZIG" cc $CF -o build/test_lang.exe test_lang.c ../native/lobby_text.c
 if ./build/test_lang.exe "${ARC%/nativePCNext/*}" > build/test_lang.txt; then tail -2 build/test_lang.txt; else grep "^FAIL" build/test_lang.txt; tail -1 build/test_lang.txt; echo "FAIL: test_lang"; exit 1; fi
+# 0.3.4 pause-menu co-op settings page: the rows per mode, the downed cycle, the input cycle, all 12 languages
+"$ZIG" cc $CF -I"$ENET/include" -o build/test_pausepanel.exe test_pausepanel.c ../native/lobby_text.c
+if ./build/test_pausepanel.exe > build/test_pausepanel.txt; then tail -1 build/test_pausepanel.txt; else grep "^FAIL" build/test_pausepanel.txt; echo "FAIL: test_pausepanel"; exit 1; fi
+# 0.3.4 split-screen layout (native/layout_logic.h): the viewport rects of the stock and the side-by-side layout
+"$ZIG" cc $CF -o build/test_layout.exe test_layout.c
+if ./build/test_layout.exe > build/test_layout.txt; then tail -1 build/test_layout.txt; else grep "^FAIL" build/test_layout.txt; echo "FAIL: test_layout"; exit 1; fi
 # 0.3.3 the exe gate (native/exe_variants.h + native/gate_logic.h): the table of known builds, the player's consent file, the lab switch
 "$ZIG" cc $CF -o build/test_gate_exe.exe test_gate_exe.c
 if ./build/test_gate_exe.exe > build/test_gate_exe.txt; then tail -1 build/test_gate_exe.txt; else grep "^FAIL" build/test_gate_exe.txt; tail -1 build/test_gate_exe.txt; echo "FAIL: test_gate_exe"; exit 1; fi

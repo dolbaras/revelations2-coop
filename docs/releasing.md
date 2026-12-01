@@ -379,3 +379,25 @@ of a human player (the owner's word of 2026-11-12: finish everything that needs 
 episodes are verified in the lab stage by stage, nobody has played them through. The not-verified list (Episode 2's step 201 -> 203, the fights in Barry's halves, the final
 bosses 453 / 454, The Struggle's gate in 610, Little Miss's stealth rules, the story's own steps between stages) is in `docs/release-readme.txt` (Limits), the public README and
 the release notes, with the request to report problems with `coop\Collect logs.bat` and the issue form.
+
+## 0.3.4 (prepared 2026-12-01, one release; nothing is published until the owner says so)
+
+One release (owner decision 2026-11-26: the last published version is 0.3.3): the partner gate (the area change waits for the other human, with strips and a call, `net pgate`),
+the native "Co-op settings" page of the pause menu, the version tag on the title screens, the keyboard + mouse for player 1 and ONE gamepad for player 2 in the game's own split
+screen (`split_keyboard`), and the second split layout side by side (`split_layout`). `R2_VERSION` (`native/r2.h`) is the one version constant; no message layout changed
+(`CP_PROTO_VERSION` stays 2), both PCs still need the same package version.
+
+Package of this preparation (`work/dist-034r`, built from the dry export `work/pubdry-034r` of the branch `rev2-034-release`; a second export gives a DLL that differs by the build
+stamp bytes only, 20 bytes, checked): the zip `187c2d42...` (21 files), the setup exe `bc797a17...`, the DLL `d4bff3f5...` (full values in `lab/publish-0.3.4-checklist.md` and in the
+release notes). Source = the commit that carries this paragraph; the lab DLL `native/build-034/dinput8.dll` (`2464f635...`) is the same source with the lab-only research switches.
+
+Verified offline: `sh tests/build.sh` exit 0 (also in the exported public tree); `tests/test_installer.ps1 -OldZip work/dist-033/revelations2-coop-0.3.3.zip` 331 of 331;
+the self-update rehearsal 0.3.3 -> 0.3.4 (`lab/rehearse-034.ps1`: the published 0.3.3 package into a stand-in, its launcher on the real `releases/latest` read only, then on a local
+127.0.0.1 feed that says v0.3.4 with the new zip and its digest) 8 of 8; the zip, the setup exe and the DLL hold no personal name, path or address.
+
+Verified live (N100 test PC, a clean copy of the game with the package installed by its own installer; the lab drivers `lab/lay_hold.sh` with `REV2_GAMEDIR` / `NO_PUSH`):
+the tag on the first screen and the main menu; the pause menu's page with the version in the split screen and in a network game; both layouts and both halves; keyboard for
+player 1 and a pad for player 2 (injected, not physical); a network room with a test bot and a game started from the lobby; the menu pass of the split screen (inventory of both
+players, quick weapon menu, item menu, key item, item pop-up, subtitle, pause menu, other player keeps control). Not verified: see the "Known limits" of the release notes
+(physical devices, other aspect ratios, Fusion Fix, map / document pages in the split screen, a partner who walks back, the real-feed update from 0.3.3 before the publication).
+The two-PC regression (five slots through `work/rel032fin/fin.sh` plus `lab/pg_pair.sh`, the host a mini PC, the client the main PC) was run on the package DLL `d4bff3f5...` itself on 2026-12-01: scene sync / actor rule, Episode 2 + stage 600 (50 enemies) with retry, Episode 1 interactions and motions, the guest's power switch, the GRANT hold (second run: the first run took the plain path), and the partner gate PG1-PG4; every slot restored byte for byte, no access violation, no stall over 30 s.

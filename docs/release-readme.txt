@@ -25,6 +25,23 @@ What it does
 - Downed / revive (the host's choice in the room, on by default): a player whose health runs out lies down instead of dying and bleeds out after 60 seconds
   unless the partner holds the game's Rescue key next to him (keyboard: the "Rescue" key of the game's key settings, Tab by default; pad: Y). When both
   players are down, or one dies outright (a fall), it is game over for both.
+- The area change waits for your partner (0.3.4): when the story is about to go on to the next area while your partner is not there yet, the PC that waits shows
+  "Waiting for <name> at the next area. Call: G / L3+R3." and the PC whose player is still behind shows "<name> is waiting for you at the next area." The hold lasts up
+  to 90 seconds (it was 25 seconds and silent). Press G (keyboard) or both stick clicks L3+R3 (pad) to call: the partner reads "<name> is calling you! The next area
+  waits for you." After the hold limit the area changes as in 0.3.3.
+- A "Co-op settings" page in the game's own pause menu (0.3.4), in the game's own style: the mod's name and version, the partner and the connection (network game);
+  "Downed / revive" (the host changes it while playing: Off, 30, 60, 120 seconds, No limit; the guest sees the host's choice); "Controls" (Auto, Keyboard + mouse,
+  Gamepad of this PC); "Remove partner" (host, the game's own End Co-Op question) or "Leave" (guest). In the game's split screen (below) it has the keyboard / gamepad
+  choice for player 1, the split layout and the game's own Split Screen / End Split Screen rows. In the 12 languages of the game.
+- The title screens (first screen, main menu, campaign menu) show a small tag at the bottom left with the mod's name, version and repository, in the game's own menu face, so
+  you can see that the game runs with the mod and which version.
+- Split screen on one PC (0.3.4; the game's own local co-op: the second player joins with Start of a second gamepad, the pause menu has the Split Screen row; it is
+  not the network co-op above and does not need a partner PC):
+  * Keyboard and mouse for player 1 and ONE gamepad for player 2 (off by default: the page's "Player 1" row, `split_keyboard=1` in rev2_coop.ini).
+  * Two layouts of the screen: the game's own two views, top left and bottom right, or side by side, one tall view per player (the page's "Split layout" row; it is
+    remembered in rev2_coop.ini, `split_layout=0|1`). In the side-by-side layout the field of view is widened for the narrow half and the game's HUD (reticle, ammo,
+    herbs, flashlight, item pop-ups, objective, prompts) is fitted into each half; subtitles, which the game stretched, are kept in proportion in both layouts.
+    Cutscenes and menus stay full screen.
 - At the end of an episode (or of a half that ends the game's story part, The Struggle and Little Miss) each PC shows the game's own results, records and
   rewards, the co-op session ends, and the game's end menu offers no next episode: both players go back to the title with its title row. In the last stage of
   Episode 4 the credits come first (about ten minutes on each PC).
@@ -42,7 +59,7 @@ Install
    version of the mod from GitHub first, if there is one (no internet: the game starts as it is). A new version is installed only when its download matches the
    checksum GitHub gives for it.
 3. In the game choose Campaign, then "Co-Op Play". Both players need the same version of the mod: a player with another version is refused and told so.
-If you had an earlier version (0.1.0 to 0.3.1): the shortcut updates it to this version by itself at the next start. Both PCs need the same version.
+If you had an earlier version (0.1.0 to 0.3.3): the shortcut updates it to this version by itself at the next start. Both PCs need the same version.
 
 Remove: run "Uninstall Co-op.bat" in the game folder (or the installer again and choose "Remove co-op"). It deletes what it installed (also the mod's log
 files next to rerev2.exe), puts the backed-up files back and removes the shortcuts. Your saves are not touched: the game's own save stays where Steam keeps
@@ -75,6 +92,14 @@ Limits
 - The partner's motions (0.3.2): a partner carrying a box walks without the carrying pose; ladders and climbing were not reached in the lab.
 - The blade traps of Episode 1 (and similar traps that the story starts) run on each PC from the story flag, so their blades can be at different phases on
   the two screens; damage is always decided on the PC of the player who is hit.
+- Version 0.3.4 (the area-change wait, the "Co-op settings" page, the title tag, the split screen on one PC): checked in the lab on two PCs and on one PC with pretended
+  input (keys and pad states put into the game process); a physical keyboard, mouse or gamepad was not used. The split layouts were looked at in 16:9 (1280x720 and
+  1920x1080) only; other aspect ratios (for example ultrawide) were not, and Fusion Fix (a third-party widescreen fix that also changes the split-screen rectangles) was
+  not run together with the layouts. Side by side: the 3D item model of the inventory screen can reach a few pixels over the half's right edge into the other player's
+  half, and one subtitle line is centred on the whole screen, so it crosses the seam between the halves. In the split screen the map, the reading page of a document and
+  the key item pick-up window were not reached in the lab. The tag was seen in the game running in Russian only. The page has no row for your own name, and its rows were
+  not operated with a gamepad in the lab (keyboard only). The area-change wait was checked with a partner who was teleported to the other area, not with a
+  partner who walks back.
 - Verified in the lab stage by stage, NOT as a complete playthrough. Episode 1 is tested from start to end. Episodes 2-4 and the two bonus episodes: the lobby start with
   the right characters, walking of both players, the fights of Episode 2's village (siege waves and the Pedro boss) and of The Struggle's second chapter, the hand-over
   of Episode 3 and of The Struggle between their stages, and the end of Episodes 2 and 3, The Struggle, Little Miss and the game's last stage were shown on two PCs; most

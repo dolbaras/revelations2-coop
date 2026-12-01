@@ -2,7 +2,7 @@
 #define R2_H
 #include <windows.h>
 
-#define R2_VERSION "0.3.3"
+#define R2_VERSION "0.3.4"
 
 /* The builds of rerev2.exe the mod knows: native/exe_variants.h (SHA-256 of rerev2.exe on disk), the rule is native/gate_logic.h. An exe that is neither in the
  * table nor named by the player's consent file (coop\anyexe.txt): the proxy only forwards DirectInput8Create. */

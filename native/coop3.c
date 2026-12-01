@@ -513,3 +513,4 @@ void s3_run(const char *cmd, char *out, int size)
 #include "aim.inc"   /* LAB: `net aim` (needs world.inc) */
 #include "bot.inc"
 #include "lobbymust.inc"
+#include "splitlay.inc"   /* 0.3.4: the split-screen layout (side by side) */

@@ -39,7 +39,11 @@ const lobby_stock lobby_stock_ids[LT_COUNT] = {
     [LT_CONTINUE] = {3, 87}, [LT_CONT_NEED] = {-1, 0},   /* 0.2.1 coopsave: m03 #87 "Continue" (the campaign menu's own row) */
     /* 0.3.0 all-episodes: m03 #74 / #75 the main menu's names of the two bonus episodes, m01 #93 "Evgeny" / #101 "Dark Natalia" (the game's character names) */
     [LT_EP_STRUGGLE] = {3, 74}, [LT_EP_LITTLE] = {3, 75}, [LT_EVGENY] = {0, 93}, [LT_DARK_NATALIA] = {0, 101},
-    [LT_SKIP_WAIT] = {-1, 0}, [LT_SKIP_PARTNER] = {-1, 0},   /* 0.3.2 scene032: own (the stock m01 #17 / m40 #1 "Skip?" is the popup's question, not a strip) */
+    [LT_SKIP_WAIT] = {-1, 0}, [LT_SKIP_PARTNER] = {-1, 0}, [LT_GATE_WAIT] = {-1, 0}, [LT_GATE_ME] = {-1, 0}, [LT_GATE_CALL] = {-1, 0},   /* 0.3.2 scene032: own (the stock m01 #17 / m40 #1 "Skip?" is the popup's question, not a strip) */
+    /* 0.3.4 pause-menu page: own texts, except the two stock rows of the pause menu itself (table 6 m09_sys_cockpit #59 / #119) */
+    [LT_PP_ROW] = {-1, 0}, [LT_PP_ROW_HELP] = {-1, 0}, [LT_PP_OFF] = {-1, 0}, [LT_PP_NOLIMIT] = {-1, 0}, [LT_PP_SECS] = {-1, 0}, [LT_PP_CONTROLS] = {-1, 0}, [LT_PP_AUTO] = {-1, 0},
+    [LT_PP_KBM] = {-1, 0}, [LT_PP_PAD] = {-1, 0}, [LT_PP_SPLIT] = {6, 59}, [LT_PP_SPLIT_END] = {6, 119},
+    [LT_PP_LAYOUT] = {-1, 0}, [LT_PP_LAYOUT_TB] = {-1, 0}, [LT_PP_LAYOUT_SBS] = {-1, 0},
 };
 
 const char *const lobby_lang_names[12] = {"English", "French", "Italian", "German", "Spanish", "Russian", "Polish", "Portuguese (Brazil)", "Japanese", "Korean",
@@ -420,6 +424,25 @@ static const char *const T[LT_COUNT][12] = {
                          "%s chce pominąć przerywnik: pomiń go też, aby zakończyć go dla obojga.", "%s quer pular a animação: pule também para encerrá-la para os dois.",
                          "%sがカットシーンをスキップしようとしています。一緒にスキップすると終わります。", "%s님이 영상을 건너뛰려고 합니다. 함께 건너뛰면 영상이 끝납니다.",
                          "%s想跳过过场动画：你也跳过即可结束。", "%s想跳過過場動畫：你也跳過即可結束。"},
+    /* 0.3.4 partner gate (pgate_logic.h): the stage change holds for the partner, the call; 12 languages */
+    [LT_GATE_WAIT] = {"Waiting for %s at the next area. Call: G / L3+R3.", "En attente de %s à la zone suivante. Appel : G / L3+R3.", "In attesa di %s nella zona successiva. Chiama: G / L3+R3.", "Warten auf %s im nächsten Bereich. Rufen: G / L3+R3.", "Esperando a %s en la siguiente zona. Llamar: G / L3+R3.", "Ждём: %s в следующей зоне. Позвать: G / L3+R3.", "Czekam na %s w następnej strefie. Wołaj: G / L3+R3.", "Aguardando %s na próxima área. Chamar: G / L3+R3.", "%sを次のエリアで待機中。呼ぶ：G / L3+R3", "%s님을 다음 구역에서 기다리는 중. 부르기: G / L3+R3", "正在下一区域等待%s。呼叫：G / L3+R3", "正在下一區域等待%s。呼叫：G / L3+R3"},
+    [LT_GATE_ME] = {"%s is waiting for you at the next area.", "%s vous attend à la zone suivante.", "%s ti sta aspettando nella zona successiva.", "%s wartet im nächsten Bereich auf Sie.", "%s te espera en la siguiente zona.", "%s ждёт вас в следующей зоне.", "%s czeka na ciebie w następnej strefie.", "%s está esperando você na próxima área.", "%sが次のエリアであなたを待っています。", "%s님이 다음 구역에서 기다리고 있습니다.", "%s正在下一区域等你。", "%s正在下一區域等你。"},
+    [LT_GATE_CALL] = {"%s is calling you! The next area waits for you.", "%s vous appelle ! La zone suivante vous attend.", "%s ti chiama! La zona successiva ti aspetta.", "%s ruft Sie! Der nächste Bereich wartet auf Sie.", "¡%s te llama! La siguiente zona te espera.", "%s зовёт вас! Следующая зона ждёт вас.", "%s woła cię! Następna strefa czeka na ciebie.", "%s está chamando você! A próxima área espera por você.", "%sが呼んでいます！次のエリアがあなたを待っています。", "%s님이 부르고 있습니다! 다음 구역이 기다립니다.", "%s在呼叫你！下一区域正在等你。", "%s在呼叫你！下一區域正在等你。"},
+    /* ---- 0.3.4 pause-menu co-op settings page ---- */
+    [LT_PP_ROW] = {"Co-op settings", "Réglages coop", "Impostazioni co-op", "Koop-Einstellungen", "Ajustes cooperativos", "Настройки совместной игры", "Ustawienia współpracy", "Config. de cooperação", "協力プレイ設定", "협동 플레이 설정", "协力游玩设置", "協力遊玩設定"},
+    [LT_PP_ROW_HELP] = {"Change the co-op settings while you play.", "Modifier les réglages coop pendant la partie.", "Cambia le impostazioni co-op durante la partita.", "Koop-Einstellungen während des Spiels ändern.", "Cambia los ajustes cooperativos durante la partida.", "Изменить настройки совместной игры во время игры.", "Zmień ustawienia współpracy podczas gry.", "Altere as configurações de cooperação durante o jogo.", "プレイ中に協力プレイの設定を変更します。", "플레이 중에 협동 플레이 설정을 변경합니다.", "在游戏中更改协力游玩设置。", "在遊戲中更改協力遊玩設定。"},
+    [LT_PP_OFF] = {"Off", "Désactivé", "Disattivato", "Aus", "Desactivado", "Выкл.", "Wył.", "Desligado", "オフ", "끔", "关", "關"},
+    [LT_PP_NOLIMIT] = {"No limit", "Sans limite", "Nessun limite", "Unbegrenzt", "Sin límite", "Без ограничения", "Bez limitu", "Sem limite", "無制限", "제한 없음", "无限制", "無限制"},
+    [LT_PP_SECS] = {"%s s", "%s s", "%s s", "%s s", "%s s", "%s с", "%s s", "%s s", "%s秒", "%s초", "%s秒", "%s秒"},
+    [LT_PP_CONTROLS] = {"Controls", "Commandes", "Controlli", "Steuerung", "Controles", "Управление", "Sterowanie", "Controles", "操作", "조작", "操作", "操作"},
+    [LT_PP_AUTO] = {"Auto", "Auto", "Auto", "Auto", "Auto", "Авто", "Auto", "Auto", "オート", "자동", "自动", "自動"},
+    [LT_PP_KBM] = {"Keyboard + mouse", "Clavier + souris", "Tastiera + mouse", "Tastatur + Maus", "Teclado + ratón", "Клавиатура + мышь", "Klawiatura + mysz", "Teclado + mouse", "キーボード＋マウス", "키보드 + 마우스", "键盘 + 鼠标", "鍵盤 + 滑鼠"},
+    [LT_PP_PAD] = {"Gamepad", "Manette", "Gamepad", "Gamepad", "Mando", "Геймпад", "Kontroler", "Controle", "ゲームパッド", "게임패드", "控制器", "手把"},
+    [LT_PP_SPLIT] = {"Split Screen", "Écran partagé", "Schermo diviso", "Splitscreen", "Pantalla dividida", "Разделённый экран", "Podzielony ekran", "Tela dividida", "画面分割", "화면 분할", "分屏", "分割畫面"},
+    [LT_PP_LAYOUT] = {"Split layout", "Disposition", "Disposizione", "Splitscreen-Layout", "Disposición", "Раскладка экрана", "Układ ekranu", "Layout da tela", "分割レイアウト", "분할 배치", "分屏布局", "分割畫面配置"},
+    [LT_PP_LAYOUT_TB] = {"Top and bottom", "Haut et bas", "Alto e basso", "Oben und unten", "Arriba y abajo", "Сверху и снизу", "Góra i dół", "Em cima e embaixo", "上下", "위아래", "上下", "上下"},
+    [LT_PP_LAYOUT_SBS] = {"Side by side", "Côte à côte", "Affiancati", "Nebeneinander", "Lado a lado", "Слева и справа", "Obok siebie", "Lado a lado", "左右", "좌우", "左右", "左右"},
+    [LT_PP_SPLIT_END] = {"End Split Screen", "Fin de l'écran partagé", "Termina schermo diviso", "Splitscreen beenden", "Terminar pantalla dividida", "Закрыть разделённый экран", "Zakończ podzielony ekran", "Encerrar tela dividida", "画面分割を終了", "화면 분할 종료", "结束分屏", "結束分割畫面"},
 };
 
 const char *lobby_own_text(int text, int lang)
@@ -501,7 +524,7 @@ int lobby_text_args(int text)
     case LT_REF_MODVER: case LT_PARTNER_SILENT: return 2;
     case LT_REF_MODVER_OLD: case LT_WAIT_LOAD: case LT_DOWN_SELF: case LT_DOWN_PARTNER: case LT_KICK_ASK: case LT_PARTNER_LEFT_ROOM: case LT_PARTNER_LOST_ROOM:
     case LT_PARTNER_LEFT: case LT_PARTNER_LOST: case LT_CONNECTING_TO: case LT_AWAITING: case LT_HOST_WAIT_READY: case LT_HOST_CAN_START: case LT_GUEST_WAIT_HOST:
-    case LT_HOST_NET_HINT: case LT_MS: case LT_SKIP_WAIT: case LT_SKIP_PARTNER:
+    case LT_HOST_NET_HINT: case LT_PP_SECS: case LT_MS: case LT_SKIP_WAIT: case LT_SKIP_PARTNER: case LT_GATE_WAIT: case LT_GATE_ME: case LT_GATE_CALL:
         return 1;
     default: return 0;
     }

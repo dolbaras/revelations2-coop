@@ -24,6 +24,7 @@
 #include "overlay.h"
 #include "r2.h"
 #include "coopsave.h"
+#include "pausepanel_logic.h"
 
 #define THISCALL __attribute__((thiscall))
 #define MLOG(...) r2_log("menu: " __VA_ARGS__)
@@ -56,12 +57,23 @@ enum {
     A_PAUSE_RESULT = 0x9564F0,    /* FUN_009564F0 (thiscall sGUI, code): the pause menu's result (1 resume, 2 retry, 3 quit, 4 split), read by sBioMain_vf6 when the pause closes */
     A_ROW_3D = 0x1394388,         /* page 8 (pause) row id 0x3D "Give Up" (Raid only): the host's "End Co-Op" in a net game */
     A_CALL_EP_NEXT = 0x431279,    /* FUN_00431190 (the stock episode-end menu): call FUN_0084B740(unlock table, episode): 0 = no "next" item */
-    A_UNLOCK_GET = 0x84B740
+    A_UNLOCK_GET = 0x84B740,
+    A_ROW_39 = 0x13942F8,         /* page 8 (pause) row id 0x39 (57, Raid only): the "Co-op settings" row of 0.3.4 (pause-menu page) */
+    A_PAGE_TABLE = 0x13947C8,     /* common-menu page descriptors, 20 bytes each: rows*, count, 0x16, title table, title id */
+    A_COMMON_GOTOPAGE = 0x8B1820, /* uGUICommonMenu::GoToPage(page, selected item id, flag) (thiscall, ret 0xC) */
+    A_COMMON_GOBACK = 0x8B18A0
 };
 #define PAUSE_ROW_ENDCOOP 0x3D
 #define MSG_OWN_ENDCOOP 0x2100        /* private ids of table 6 (m09_sys_cockpit has 160 entries): served by h_msg_get in the game's language */
 #define MSG_OWN_ENDCOOP_HELP 0x2101
+#define MSG_OWN_PANEL 0x2102           /* 0.3.4: the pause menu's "Co-op settings" row (and help) */
+#define MSG_OWN_PANEL_HELP 0x2103
 #define POPUP_END_SESSION 95          /* m40 #95 "End the session you created?" (all 12 languages) */
+#define PAUSE_ROW_PANEL 0x39          /* 0.3.4: the recycled row that opens the co-op settings page */
+#define PP_PAGE 13                    /* the recycled common-menu page (Raid matching list, ids 82..87) */
+#define PP_ID0 110                    /* its row ids: 110 + index of the model's row */
+#define MSG_OWN_PP_TITLE 0x2104       /* private ids of table 6 */
+#define MSG_OWN_PP_ROW0 0x2110        /* + row index (PP_MAX_ROWS) */
 #define MENU_ID_LOBBY 0x18
 #define MENU_ID_CAMPAIGN 0xA
 
@@ -85,6 +97,8 @@ static int wr_data(unsigned a, const void *p, unsigned n)
 static void wr32(unsigned a, unsigned v) { wr_data(a, &v, 4); }
 
 /* ------------------------------------------------------------------ state */
+static int g_split_kb;   /* 0.3.4: rev2_coop.ini split_keyboard=1 (kbsplit.inc) */
+static int g_split_layout;   /* 0.3.4: rev2_coop.ini split_layout=0|1 (0 the game's own top / bottom, 1 side by side: splitlay.inc) */
 static int g_installed, g_enabled = 1, g_hide_cm = 0, g_gate = 1;   /* hide_cm: calling the common menu's hide toggle (vtable +0xE8) even once, with 0, leaves its list, header and backdrop invisible (hardware, 2026-11-03): off */
 static unsigned g_hooks;                          /* bit mask of what was installed (menu status) */
 static lobby_t *g_lobby;
@@ -101,6 +115,20 @@ static int g_cm_hidden;
 static int g_leave_msg;                           /* the pause select handler of "Leave" is running: its popup says "Quit session?" */
 static int g_endcoop_msg, g_endcoop_armed;        /* 0.2.0: "End Co-Op" was selected: its popup asks m40 #95; a confirmed quit result becomes "resume" + End Co-Op */
 static volatile LONG g_endcoop_go;
+static unsigned g_row39_stock[9];                 /* 0.3.4: the stock row 0x39, put back whenever the co-op settings row is not offered (Raid) */
+static int g_row39_ours;
+static volatile int g_tag_on;                       /* 0.3.4: the title menus are up and no lobby: the name tag is drawn (menu_present) */
+static int g_pp_open_mode;
+static int g_pp_stock_hand;                       /* a stock row's handler runs for the page (its own result is not a Back) */
+static int g_pp_sig;                              /* what the open page shows (the rule, a partner, player 2): the page is rebuilt when it changes (the host changed the downed rule while the guest looks at it) */
+static unsigned g_pp_cm;                          /* the common menu of the pause menu while the page is up */
+static int g_pp_open, g_pp_dirty, g_pp_force, g_pp_sel;     /* the co-op settings page is shown / the page-13 descriptor is rewritten / lab: offer it in any story pause / the cursor's row */
+static unsigned g_pp_stock_page[5];               /* the stock descriptor of page 13 */
+static unsigned g_pp_rows[PP_MAX_ROWS][9];
+static char g_pp_text[PP_MAX_ROWS][PP_TEXT];
+static pp_row g_pp_model[PP_MAX_ROWS];
+static int g_pp_n;
+static unsigned g_pp_opened, g_pp_acts;
 static unsigned g_row3d_stock[9];                 /* the stock row 0x3D, put back whenever no End Co-Op is offered (Raid) */
 static int g_row3d_ours;
 static unsigned g_out_frames;
@@ -133,6 +161,8 @@ static void ini_path(void)
 
 static const char *const char_words[4] = {"claire", "moira", "barry", "natalia"};
 const char *menu_player_name(void) { return g_set.name; }
+int menu_split_keyboard(void) { return g_split_kb; }
+int menu_split_layout(void) { return g_split_layout; }
 
 static void settings_defaults(lobby_settings *s)
 {
@@ -171,6 +201,8 @@ static void settings_load(void)
         else if (!_stricmp(k, "hide_menu")) g_hide_cm = atoi(v) != 0;
         else if (!_stricmp(k, "input_gate")) g_gate = atoi(v) != 0;
         else if (!_stricmp(k, "enabled")) g_enabled = atoi(v) != 0;
+        else if (!_stricmp(k, "split_keyboard")) g_split_kb = atoi(v) != 0;
+        else if (!_stricmp(k, "split_layout")) g_split_layout = atoi(v) == 1 ? 1 : 0;
     }
     fclose(f);
 }
@@ -189,8 +221,16 @@ static void settings_save(const lobby_settings *s)
             s->transport ? "direct" : "steam", s->episode, s->difficulty);
     fprintf(f, "; switches: enabled=1 (0 removes the Co-Op entry), autoopen=1 (open the lobby when a friend's invitation joins), hide_menu=1, input_gate=1, solo=0 (1: the host may start alone)\r\n");
     fprintf(f, "enabled=%d\r\nautoopen=%d\r\nhide_menu=%d\r\ninput_gate=%d\r\nsolo=%d\r\n", g_enabled, g_autoopen, g_hide_cm, g_gate, s->solo);
+    fprintf(f, "; the game's own split screen on one PC: split_keyboard=1 = player 1 plays with the keyboard and the mouse, player 2 joins with ONE gamepad (its Start button) (0.3.4; REV2_SPLITKB=0|1 overrides it)\r\nsplit_keyboard=%d\r\n", g_split_kb);
+    fprintf(f, "; the game's own split screen on one PC: split_layout=0 the game's own two views (top and bottom), 1 side by side (0.3.4; also a row of the pause menu's co-op page; REV2_SPLITLAYOUT=0|1 overrides it)\r\nsplit_layout=%d\r\n", g_split_layout);
     fprintf(f, "; the host's downed / revive rule (also a row in the room): downed=1 on, downed_bleed=0..3 (60 s, 30 s, 120 s, never)\r\ndowned=%d\r\ndowned_bleed=%d\r\n", s->sflags & 1, (s->sflags >> 1) & 3);
     fclose(f);
+}
+
+void menu_split_layout_save(int v)
+{
+    g_split_layout = v == 1 ? 1 : 0;
+    settings_save(&g_set);
 }
 
 /* ------------------------------------------------------------------ game helpers */
@@ -504,6 +544,17 @@ static int vk_down(int vk, int fg)
     return fg && (GetAsyncKeyState(vk) & 0x8000) != 0;
 }
 
+/* 0.3.4 partner gate: the call input (pgate_logic.h PG_CALL_VK / PG_PAD_CHORD), polled by the game thread once per frame */
+int menu_call_input(void)
+{
+    if (!g_installed) return 0;
+    if (vk_down('G', in_foreground())) return 1;
+    unsigned short pb = 0;
+    short lx = 0, ly = 0;
+    if (testmode_pad_snapshot(&pb, &lx, &ly) && (pb & 0x00C0u) == 0x00C0u) return 1;
+    return 0;
+}
+
 static int edge_or_repeat(unsigned char *prev, unsigned *next, int down, unsigned now, int repeat)
 {
     int fire = 0;
@@ -669,6 +720,11 @@ void menu_present(void *dev)
     snprintf(sil_who, sizeof sil_who, "%s", g_sil_who);
     if (bk && (int)(g_banner_until - GetTickCount()) <= 0) bk = g_banner_kind = 0;
     LeaveCriticalSection(&g_lock);
+    if (!ok && g_tag_on) {   /* 0.3.4: the title menus: the mod's name, version and repository (top-left, 1:1) */
+        char l1[100];
+        snprintf(l1, sizeof l1, "Resident Evil Revelations 2 Co-op %s", R2_VERSION);
+        overlay_tag(dev, l1, "github.com/dolbaras/revelations2-coop");
+    }
     if (!ok && !bk && sil) {   /* no lobby, no other strip: "No answer from <name> for N s ..." */
         int lang = lobby_lang_from_game(game_lang());
         char line[200];
@@ -676,10 +732,11 @@ void menu_present(void *dev)
         return;
     }
     if (!ok) {
-        if (bk == MB_WAIT || bk == MB_DOWN_SELF || bk == MB_DOWN_PARTNER || bk == MB_SKIP_WAIT || bk == MB_SKIP_PARTNER) {   /* no lobby on the screen: only the strip */
+        if (bk == MB_WAIT || bk == MB_DOWN_SELF || bk == MB_DOWN_PARTNER || bk == MB_SKIP_WAIT || bk == MB_SKIP_PARTNER || bk == MB_GATE_WAIT || bk == MB_GATE_ME || bk == MB_GATE_CALL) {   /* no lobby on the screen: only the strip */
             int lang = lobby_lang_from_game(game_lang());
             char line[200];
-            snprintf(line, sizeof line, lobby_own_text(bk == MB_WAIT ? LT_WAIT_LOAD : bk == MB_DOWN_SELF ? LT_DOWN_SELF : bk == MB_DOWN_PARTNER ? LT_DOWN_PARTNER : bk == MB_SKIP_WAIT ? LT_SKIP_WAIT : LT_SKIP_PARTNER, lang), who);
+            snprintf(line, sizeof line, lobby_own_text(bk == MB_WAIT ? LT_WAIT_LOAD : bk == MB_DOWN_SELF ? LT_DOWN_SELF : bk == MB_DOWN_PARTNER ? LT_DOWN_PARTNER : bk == MB_SKIP_WAIT ? LT_SKIP_WAIT :
+                                       bk == MB_GATE_WAIT ? LT_GATE_WAIT : bk == MB_GATE_ME ? LT_GATE_ME : bk == MB_GATE_CALL ? LT_GATE_CALL : LT_SKIP_PARTNER, lang), who);
             overlay_banner(dev, line, lang);
         } else if (bk >= MB_PARTNER_LEFT && bk <= MB_EP_END) {   /* 0.2.0: partner left / lost, host ended / lost, the end of Episode 1 */
             static const int lt[5] = {LT_PARTNER_LEFT, LT_PARTNER_LOST, LT_HOST_ENDED, LT_HOST_LOST, LT_EP1_END};
@@ -990,13 +1047,241 @@ static void row3d_label(int ours)
     if (wr_data(A_ROW_3D, row, sizeof row)) g_row3d_ours = ours;
 }
 
+
+/* ------------------------------------------------------------------ 0.3.4: the co-op settings page of the pause menu (pausepanel_logic.h, notes/pause-menu.md)
+ * A stock-style page: the game's own common-menu list in the pause menu's own font and layout. One hidden Raid-only row of the pause page (0x39) is recycled for the entry, one
+ * Raid-only page (13) is recycled for the list: its descriptor (rows, count, title) points to a table of ours while the panel is open, every label is a private message id of
+ * table 6 that the Msg_GetString hook answers with the model's text. The stock rows "Remove partner" (End Co-Op), "Leave", "Split Screen" and "End Split Screen" are the game's
+ * own handlers: the selected id is rewritten to the stock row's. */
+extern int coop_input_pref(void);    /* coop_game.inc: 0 gamepad, 1 keyboard + mouse, 2 auto */
+extern int coop_splitkb_on(void);    /* kbsplit.inc: player 1 plays with the keyboard + mouse in the game's own split screen */
+extern int coop_layout(void);        /* splitlay.inc: the split-screen layout, 0 the game's own, 1 side by side */
+extern void coop_layout_set(int v);
+static void THISCALL h_pause_select(void *self);
+
+static const char *pp_tx(void *u, int id) { (void)u; return env_text(NULL, id); }
+
+static int is_raid(void) { unsigned g = gm(); return g && rd32(g + 0x5C) == 5; }
+static int split_coop_flag(void) { unsigned g = gm(); return g && rd32(g + 0x8F0) == 1; }
+
+/* which mode the panel is in; PPM_NONE = the row is not offered (no network game, no split screen, Raid) */
+static int pp_mode(void)
+{
+    if (g_pp_open && g_pp_open_mode) return g_pp_open_mode;   /* the page keeps its mode while it is up (a split-screen player 2 leaving must not close it under the player) */
+    if (!g_enabled || !(g_hooks & 64) || !g_row39_stock[0] || is_raid()) return PPM_NONE;
+    cs_t *s = coop_net_session_peek();
+    if (s && lobby_session_running(s)) return cs_is_host(s) ? PPM_HOST : PPM_GUEST;
+    return PPM_SPLIT;   /* a story game on one PC (solo or the game's own split screen): the page offers the keyboard + gamepad choice and Split Screen */
+}
+
+static void pp_facts_get(pp_facts *f)
+{
+    memset(f, 0, sizeof *f);
+    f->mode = pp_mode(), f->partner_ping = -1, f->input_pref = coop_input_pref(), f->split_kb = coop_splitkb_on(), f->p2_on = split_coop_flag(), f->layout = coop_layout();
+    snprintf(f->version, sizeof f->version, "Resident Evil Revelations 2 Co-op %s", R2_VERSION);
+    cs_t *s = coop_net_session_peek();
+    if ((f->mode == PPM_HOST || f->mode == PPM_GUEST) && s) {
+        cp_session ss;
+        cs_session_get(s, &ss);
+        f->flags = ss.flags;
+        int pid = cs_remote_pid(s);
+        cs_player_info pi;
+        if (pid >= 0 && cs_player(s, pid, &pi) && pi.connected) {
+            f->partner_here = 1, f->partner_ping = pi.rtt_ms;
+            lobby_display_name(pi.name, env_text(NULL, LT_PLAYER), f->partner, sizeof f->partner);
+        }
+    }
+}
+
+/* the entry row: our label / help while it is offered, the stock Raid row otherwise */
+static void row39_label(int ours)
+{
+    if (!g_row39_stock[0] || ours == g_row39_ours) return;
+    unsigned row[9];
+    memcpy(row, g_row39_stock, sizeof row);
+    if (ours) row[1] = 6, row[2] = MSG_OWN_PANEL, row[4] = 6, row[5] = MSG_OWN_PANEL_HELP, row[6] = 6, row[7] = MSG_OWN_PANEL_HELP;
+    if (wr_data(A_ROW_39, row, sizeof row)) g_row39_ours = ours;
+}
+
+static void pp_page_restore(void)
+{
+    if (!g_pp_dirty) return;
+    wr_data(A_PAGE_TABLE + PP_PAGE * 20, g_pp_stock_page, sizeof g_pp_stock_page);
+    g_pp_dirty = 0;
+    MLOG("pause panel: the stock descriptor of page %d is back", PP_PAGE);
+}
+
+/* the model's rows into the page-13 descriptor and the private message texts */
+static int pp_sig(const pp_facts *f) { return (f->flags * 64 + f->partner_here * 32 + f->p2_on * 16 + f->split_kb * 8 + f->input_pref * 2 + f->mode) * 2 + f->layout; }
+
+static int pp_fill(unsigned cm)
+{
+    pp_facts f;
+    pp_facts_get(&f);
+    g_pp_sig = pp_sig(&f);
+    g_pp_n = pp_build(&f, pp_tx, NULL, g_pp_model);
+    if (g_pp_n <= 0) return 0;
+    if (!g_pp_dirty) {
+        r2_safe_read((void *)(A_PAGE_TABLE + PP_PAGE * 20), g_pp_stock_page, sizeof g_pp_stock_page);
+        if (g_pp_stock_page[0] != 0x1394580 || g_pp_stock_page[1] != 6) {
+            MLOG("pause panel: page %d descriptor differs (rows %08x count %u): not used", PP_PAGE, g_pp_stock_page[0], g_pp_stock_page[1]);
+            return 0;
+        }
+    }
+    for (int i = 0; i < g_pp_n; i++) {
+        snprintf(g_pp_text[i], sizeof g_pp_text[i], "%s", g_pp_model[i].text);
+        g_pp_rows[i][0] = PP_ID0 + i, g_pp_rows[i][1] = 6, g_pp_rows[i][2] = MSG_OWN_PP_ROW0 + i, g_pp_rows[i][3] = 0;   /* (the 4th dword is a pointer to a {table, id} pair or 0: the game dereferences it, 1 crashed the first live run) */
+        g_pp_rows[i][4] = 6, g_pp_rows[i][5] = MSG_OWN_PANEL_HELP, g_pp_rows[i][6] = 6, g_pp_rows[i][7] = MSG_OWN_PANEL_HELP, g_pp_rows[i][8] = g_row39_stock[8];
+    }
+    for (int i = 0; i < g_pp_n; i++) ((setitem_t)A_COMMON_SETITEM)((void *)cm, PP_ID0 + i, g_pp_model[i].grey ? 1 : 0);   /* grey rows: the common menu's own item state */
+    unsigned d[5] = {(unsigned)(uintptr_t)g_pp_rows, (unsigned)g_pp_n, g_pp_stock_page[2], 6, MSG_OWN_PP_TITLE};
+    if (!wr_data(A_PAGE_TABLE + PP_PAGE * 20, d, sizeof d)) return 0;
+    g_pp_dirty = 1;
+    return 1;
+}
+
+static int pp_first_row(void)
+{
+    for (int i = 0; i < g_pp_n; i++)
+        if (!g_pp_model[i].grey) return i;
+    return 0;
+}
+
+static void pp_goto(unsigned cm, int page, int item_id)
+{
+    ((void(THISCALL *)(void *, int, int, int))A_COMMON_GOTOPAGE)((void *)cm, page, item_id, 1);
+}
+
+static void pp_open(unsigned cm)
+{
+    unsigned st = rd32(cm + 0x25C);
+    if (st != 2 && st != 3) {
+        MLOG("pause panel: the common menu is in state %u: not opened", st);
+        return;
+    }
+    if (!pp_fill(cm)) return;
+    g_pp_cm = cm;
+    g_pp_open_mode = 0;
+    g_pp_open_mode = pp_mode();
+    g_pp_open = 1, g_pp_sel = pp_first_row(), g_pp_opened++;
+    MLOG("pause panel: opened (mode %d, %d rows, first '%s')", pp_mode(), g_pp_n, g_pp_text[0]);
+    pp_goto(cm, PP_PAGE, PP_ID0 + g_pp_sel);
+}
+
+static void pp_back(unsigned cm)
+{
+    MLOG("pause panel: back to the pause page");
+    g_pp_open = 0;
+    pp_goto(cm, 8, PAUSE_ROW_PANEL);
+    pp_page_restore();
+}
+
+static void pp_refresh(unsigned cm, int sel)
+{
+    if (!pp_fill(cm)) {
+        g_pp_open = 0;
+        pp_goto(cm, 8, PAUSE_ROW_PANEL);
+        pp_page_restore();
+        return;
+    }
+    if (sel >= g_pp_n) sel = g_pp_n - 1;
+    g_pp_sel = sel;
+    pp_goto(cm, PP_PAGE, PP_ID0 + sel);
+}
+
+/* one row of the page was selected: 1 = consumed */
+static int pp_row_selected(void *self, unsigned cm, int idx)
+{
+    if (idx < 0 || idx >= g_pp_n) return 1;
+    pp_facts f;
+    pp_facts_get(&f);
+    int act = g_pp_model[idx].action;
+    char out[200];
+    g_pp_acts++;
+    MLOG("pause panel: row %d '%s' selected (action %d)", idx, g_pp_model[idx].text, act);
+    switch (act) {
+    case PPA_DOWNED:
+        if (f.mode == PPM_HOST) {
+            int nf = pp_downed_next_flags(f.flags);
+            char c[40];
+            snprintf(c, sizeof c, "sflags %d", nf);
+            out[0] = 0;
+            coop_net_command(c, out, sizeof out);
+            MLOG("pause panel: downed rule %d -> flags %d: %s", f.flags, nf, out);
+        }
+        pp_refresh(cm, idx);
+        break;
+    case PPA_INPUT: {
+        int nx = pp_input_next(&f);
+        char c[40];
+        if (f.mode == PPM_SPLIT) snprintf(c, sizeof c, "splitkb %d", nx);
+        else snprintf(c, sizeof c, "input %s", nx == 0 ? "pad" : nx == 1 ? "kbm" : "auto");
+        out[0] = 0;
+        coop_net_command(c, out, sizeof out);
+        MLOG("pause panel: %s -> %s", c, out);
+        pp_refresh(cm, idx);
+        break;
+    }
+    case PPA_LAYOUT: {
+        coop_layout_set(pp_layout_next(&f));
+        MLOG("pause panel: split layout -> %s", coop_layout() == 1 ? "side by side" : "top and bottom");
+        pp_refresh(cm, idx);
+        break;
+    }
+    case PPA_REMOVE:
+    case PPA_LEAVE:
+    case PPA_P2_ON:
+    case PPA_P2_OFF: {   /* the stock row's own handler (popup, result): the selection becomes that row's id; the page stays up under the popup */
+        unsigned id = act == PPA_REMOVE ? PAUSE_ROW_ENDCOOP : act == PPA_LEAVE ? 0x3B : act == PPA_P2_ON ? 0x36 : 0x37;
+        MLOG("pause panel: handing over to the stock row 0x%02X", id);
+        wr32(cm + 0x2C4, id);
+        g_pp_stock_hand = 1;
+        h_pause_select(self);
+        g_pp_stock_hand = 0;
+        break;
+    }
+    case PPA_BACK: pp_back(cm); break;
+    default: break;
+    }
+    return 1;
+}
+
+/* the select handler's front: the entry row, B on the page, the rows of the page; 1 = consumed (the stock handler must not run) */
+static int pp_select(void *self, unsigned cm, unsigned id)
+{
+    if (id == PAUSE_ROW_PANEL && pp_mode() != PPM_NONE) {
+        wr32(cm + 0x2C4, 0x68);
+        pp_open(cm);
+        return 1;
+    }
+    if (!g_pp_open) return 0;
+    if (id >= PP_ID0 && id < PP_ID0 + PP_MAX_ROWS) {
+        wr32(cm + 0x2C4, 0x68);
+        return pp_row_selected(self, cm, (int)id - PP_ID0);
+    }
+    if (id == 1 || id == 0x69) {   /* B / Esc on the page (the common menu posts 0x69 = "back" on a sub page, 1 on the root): back to the pause page, not "resume" */
+        MLOG("pause panel: cancel id %u on the page", id);
+        wr32(cm + 0x2C4, 0x68);
+        pp_back(cm);
+        return 1;
+    }
+    return 0;
+}
+
 static void THISCALL h_pause_vis(void *self)
 {
     orig_pause_vis(self);
     int offer = endcoop_offered();
     row3d_label(offer);
-    if (!g_enabled || !net_game_running()) return;
+    if (!g_enabled) return;
     unsigned proc = (unsigned)self, a = rd32(proc + 8), cm = a ? rd32(a + 0x30) : 0;
+    if (cm && g_row39_stock[0] && !is_raid()) {   /* 0.3.4: the co-op settings row (the recycled Raid row 0x39) */
+        int pm = pp_mode() != PPM_NONE;
+        row39_label(pm);
+        ((setitem_t)A_COMMON_SETITEM)((void *)cm, PAUSE_ROW_PANEL, pm ? 0 : 2);
+    } else
+        row39_label(0);
+    if (!net_game_running()) return;
     if (!cm) return;
     ((setitem_t)A_COMMON_SETITEM)((void *)cm, 0x36, 2);   /* the local split screen join / end rows would break the session */
     ((setitem_t)A_COMMON_SETITEM)((void *)cm, 0x37, 2);
@@ -1010,6 +1295,7 @@ static void THISCALL h_pause_vis(void *self)
 static void THISCALL h_pause_select(void *self)
 {
     unsigned proc = (unsigned)self, a = rd32(proc + 8), cm = a ? rd32(a + 0x30) : 0;
+    if (g_enabled && cm && pp_select(self, cm, rd32(cm + 0x2C4))) return;   /* 0.3.4: the co-op settings entry and page */
     int leave = g_enabled && cm && rd32(cm + 0x2C4) == 0x3B && net_game_running();
     int endcoop = g_enabled && cm && rd32(cm + 0x2C4) == PAUSE_ROW_ENDCOOP && endcoop_offered();
     if (leave) {
@@ -1028,12 +1314,23 @@ static void (THISCALL *orig_pause_result)(void *, int);
 static void THISCALL h_pause_result(void *sg, int code)
 {
     if (code == 2 && g_enabled && net_game_running()) coop_pause_retry();   /* the Retry row: the stock restart of this PC alone would split the pair */
+    int was_endcoop = 0;
     if (g_endcoop_armed && code == 3) {
-        code = 1;
+        code = 1, was_endcoop = 1;
         InterlockedExchange(&g_endcoop_go, 1);
         MLOG("pause menu: End Co-Op confirmed: the pause closes (result 3 -> 1), the partner is told to leave");
     }
     g_endcoop_armed = 0;
+    if (g_pp_open) MLOG("pause panel: pause result %d while the page is up (end co-op %d, stock row %d)", code, was_endcoop, g_pp_stock_hand);
+    if (g_pp_open && (code == 1 || code == 0) && !was_endcoop && g_pp_cm && !g_pp_stock_hand) {   /* the Esc key closes the pause through sBioMain, not through the list: on the page it means Back (no other row of the page ends in "resume") */
+        MLOG("pause panel: a close request (result 1) on the page: back to the pause page instead");
+        pp_back(g_pp_cm);
+        return;
+    }
+    if (g_pp_open || g_pp_dirty) {   /* the pause menu closes (or a split / retry / quit result): the page is gone */
+        g_pp_open = 0;
+        pp_page_restore();
+    }
     orig_pause_result(sg, code);
 }
 
@@ -1041,6 +1338,8 @@ static void THISCALL h_pause_result(void *sg, int code)
 static const char *(THISCALL *orig_msg_get)(void *, int, int);
 static const char *THISCALL h_msg_get(void *sg, int table, int id)
 {
+    if (table == 6 && id >= MSG_OWN_PP_ROW0 && id < MSG_OWN_PP_ROW0 + PP_MAX_ROWS) return g_pp_text[id - MSG_OWN_PP_ROW0];   /* 0.3.4: the co-op settings page's rows */
+    if (table == 6 && (id == MSG_OWN_PANEL || id == MSG_OWN_PP_TITLE || id == MSG_OWN_PANEL_HELP)) return lobby_own_text(id == MSG_OWN_PANEL_HELP ? LT_PP_ROW_HELP : LT_PP_ROW, lobby_lang_from_game(game_lang()));
     if (table == 6 && (id == MSG_OWN_ENDCOOP || id == MSG_OWN_ENDCOOP_HELP)) return lobby_own_text(id == MSG_OWN_ENDCOOP ? LT_END_COOP : LT_END_COOP_HELP, lobby_lang_from_game(game_lang()));
     return orig_msg_get(sg, table, id);
 }
@@ -1133,6 +1432,12 @@ void menu_install(void)
     if (hook_entry(A_PAUSE_RESULT, b_res, 5, (void *)h_pause_result, &o)) orig_pause_result = o, g_hooks |= 128;
     if (rd32(A_ROW_3D) == PAUSE_ROW_ENDCOOP && rd32(A_ROW_3D + 4) == 6 && rd32(A_ROW_3D + 8) == 111) r2_safe_read((void *)A_ROW_3D, g_row3d_stock, sizeof g_row3d_stock);
     else MLOG("pause row 0x3D differs: no End Co-Op row");
+    if (rd32(A_ROW_39) == PAUSE_ROW_PANEL && rd32(A_ROW_39 + 4) == 6 && rd32(A_ROW_39 + 8) == 111) r2_safe_read((void *)A_ROW_39, g_row39_stock, sizeof g_row39_stock);
+    else MLOG("pause row 0x39 differs: no co-op settings row");
+    {
+        char e[8];
+        if (r2_env("REV2_PAUSEPANEL", e, sizeof e)) g_pp_force = e[0] == '1';   /* lab: offer the page in any story pause (a solo game without a session or a split screen) */
+    }
     {
         unsigned char c[5];
         if (r2_safe_read((void *)A_CALL_EP_NEXT, c, 5) && c[0] == 0xE8 && (unsigned)(A_CALL_EP_NEXT + 5 + *(int *)(c + 1)) == A_UNLOCK_GET) {
@@ -1171,6 +1476,21 @@ void menu_frame(void)
             MLOG("%s", out);
         }
     }
+    {   /* the name tag: the title menus (main, campaign, ...) are on screen, the lobby is not */
+        int id = menu_id();
+        g_tag_on = demo_area() && !g_obj && id >= 0 && id < MENU_ID_LOBBY;   /* (menu id 3 = the first screen "Start game / Exit", 8 main menu, 0xA campaign ...) */
+    }
+    if (g_pp_open && g_pp_cm) {   /* the page shows live facts: rebuild it (cursor kept) when one changes */
+        pp_facts f;
+        pp_facts_get(&f);
+        unsigned st = rd32(g_pp_cm + 0x25C);
+        if (pp_sig(&f) != g_pp_sig && (st == 2 || st == 3)) {
+            int sel = (int)rd32(g_pp_cm + 0x2C0);
+            MLOG("pause panel: a fact changed (signature %d -> %d): page rebuilt, cursor %d", g_pp_sig, pp_sig(&f), sel);
+            pp_refresh(g_pp_cm, sel < 0 ? 0 : sel);
+        }
+    }
+    if (g_pp_dirty && !g_pp_open && demo_area()) pp_page_restore();   /* the title menus are up: the Raid page 13 is the game's again */
     /* the lobby object vanished without telling us (a hook failed to see the destruction): give the stock menu its input back */
     if ((g_obj || g_gate_on) && now - g_last_update > 1500) {
         MLOG("lobby: no update for %u ms, closing", now - g_last_update);
@@ -1273,9 +1593,9 @@ void menu_command(const char *arg, char *out, int size)
         unsigned g = gm();
         snprintf(out, (size_t)size,
                  "menu: %s, hooks %03x (1 row, 2 hide-call, 4 lobby object, 8 pause rows, 16 pause select, 32 popup text, 64 own texts, 128 pause result, 256 episode-end menu), lobby %s, scene %d, menu id %d, aDemo %08x, common menu %08x (hidden %d), gate %d (BC0=%d), "
-                 "armed %d, starts %u, autoopen %d\nsettings file %s\n%s",
+                 "armed %d, starts %u, autoopen %d\nsettings file %s\npause panel: mode %d, open %d, descriptor rewritten %d, rows %d, opened %u, row activations %u, forced %d\n%s",
                  g_enabled ? "on" : "OFF", g_hooks, g_obj ? "OPEN" : "closed", g_scene_valid, g ? (int)rd32(g + 0x20) : -1, demo_area(), common_menu(), g_cm_hidden, g_gate_on,
-                 rd32(A_BIOPAD) ? (int)(rd32(rd32(A_BIOPAD) + 0xBC0) & 0xFF) : -1, g_armed, g_start_count, g_autoopen, g_ini_path, ov);
+                 rd32(A_BIOPAD) ? (int)(rd32(rd32(A_BIOPAD) + 0xBC0) & 0xFF) : -1, g_armed, g_start_count, g_autoopen, g_ini_path, pp_mode(), g_pp_open, g_pp_dirty, g_pp_n, g_pp_opened, g_pp_acts, g_pp_force, ov);
     } else if (!strcmp(w, "open")) {
         if (!demo_area()) snprintf(out, (size_t)size, "not in the menus (no aDemo)");
         else {

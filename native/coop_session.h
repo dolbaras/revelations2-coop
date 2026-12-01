@@ -108,6 +108,7 @@ void cs_poll(cs_t *s);                                 /* drain the transport, r
 int cs_pick(cs_t *s, int character);
 int cs_ready(cs_t *s, int ready);
 int cs_set_session(cs_t *s, const cp_session *ss);     /* host only */
+int cs_set_flags_live(cs_t *s, int flags);              /* host only, loading / playing: the downed rule's flag bits 0..2 (0.3.4 pause menu); broadcasts CP_SESSION */
 int cs_start(cs_t *s, int force, char *err, size_t esz);   /* host only: needs everybody ready unless force */
 
 /* load barrier: call load_begin when this machine starts a level load (or at once after START), load_done when it is playable again */
