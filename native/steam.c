@@ -97,6 +97,26 @@ static int __cdecl hook_Init(void)
     return r;
 }
 
+typedef void (__cdecl *SteamAPI_Shutdown_t)(void);
+static SteamAPI_Shutdown_t real_Shutdown;
+extern void (*r2_on_exit)(void);
+extern void coop_game_exit_once(unsigned wait_ms);   /* coop3.c / coop_game.inc: the session is left once, on its own thread, with a bounded wait */
+static void on_game_exit(void)
+{
+    coop_game_exit_once(1500);
+}
+
+/* the game's own SteamAPI_Shutdown (0.3.5): the co-op session (net thread, lobby, pipe) is closed FIRST: steamclient frees its interface objects in there and a thread that still
+ * calls them dies (Rev1 0.3.0: the net thread kept calling NetworkingMessages002 ReceiveMessagesOnChannel while the game shut Steam down) */
+static void __cdecl hook_Shutdown(void)
+{
+    r2_log("steam: SteamAPI_Shutdown: the co-op session is closed first");
+    coop_game_exit_once(2500);
+    cst_real_mark_down();
+    if (real_Shutdown)
+        real_Shutdown();
+}
+
 static void __cdecl hook_RunCallbacks(void)
 {
     cst_game_tick();   /* co-op Steam transport on the game thread: registers its callbacks, pumps its events, starts an invited join */
@@ -524,6 +544,8 @@ void steam_install(void)
         r2_log("ach: writer calls %s (REV2_ACHBLOCK=%s, test console %s)", ach_block ? "BLOCKED" : "pass through to Steam", has_b ? b : "unset", has_c ? "on" : "off");
     }
     real_Init = (SteamAPI_Init_t)r2_patch_iat("steam_api.dll", "SteamAPI_Init", (void *)hook_Init);
+    real_Shutdown = (SteamAPI_Shutdown_t)r2_patch_iat("steam_api.dll", "SteamAPI_Shutdown", (void *)hook_Shutdown);
+    r2_on_exit = on_game_exit;
     real_RunCallbacks = (SteamAPI_RunCallbacks_t)r2_patch_iat("steam_api.dll", "SteamAPI_RunCallbacks", (void *)hook_RunCallbacks);
     real_RegisterCallback = (RegisterCallback_t)r2_patch_iat("steam_api.dll", "SteamAPI_RegisterCallback", (void *)hook_RegisterCallback);
     real_UnregisterCallback = (UnregisterCallback_t)r2_patch_iat("steam_api.dll", "SteamAPI_UnregisterCallback", (void *)hook_UnregisterCallback);

@@ -323,3 +323,19 @@ The game's own split screen (view mode 1 of `sGameMan`, `+0x8F4`) has two viewpo
   half; KEEP (`uGUIInventory*`) = the game's own constants (the 2D panel and the 3D item views agree as the game draws them and fit the half); UNSTRETCH (any layout, also the game's own split: any object whose pixel scale is not uniform,
   measured for the subtitles `uBioGUISubtitles`: x 0.625 / y 0.5 in the stock views, x 0.5 / y 1.0 in a half) = the smaller scale on both axes, centred, at the bottom. Menus, cutscenes and the pause menu are full screen and never reach it.
 - In a network game each PC shows one full-screen view, so there is no layout there.
+
+## Leaving the game while linked (0.3.5, `native/steam.c`, `coop_game.inc` coop_game_exit_once, `coop_steam_real.c`)
+- Rev1 0.3.0 found that the network thread kept calling `ISteamNetworkingMessages002::ReceiveMessagesOnChannel` while the game shut Steam down, and died inside steamclient.dll (the object behind the interface is freed
+  there). Revelations 2 had the same code and the same race (its `coop_steam_real.c` was identical): on a real Steam pair a host that quit with the partner linked crashed (`AccessViolation ... read 00000004 eax=00000000`).
+- Now the game's `SteamAPI_Shutdown` (an import of the exe) and its `ExitProcess` first run `coop_game_exit_once`: the co-op session is left ONCE, on its own thread (a lock held by a crashed thread cannot hang the exit),
+  with a bounded wait (2.5 s / 1.5 s): LEAVE goes to the partner, the Steam transport (network thread, lobby, pipe) is closed while Steam is still there. After the shutdown every call of the real Steam platform returns at
+  once (`cst_real_mark_down`). The log says `steam: SteamAPI_Shutdown: the co-op session is closed first` and `net: the game is closing: the session was closed before Steam went away`. The crash log of any access
+  violation now names the thread and the return chain through every module (first caller outside the faulting module marked).
+
+## The partner's aim pitch (0.3.5, `native/pitch.inc`, `aimp` of the STATE message)
+- Before 0.3.5 the partner's character held the weapon level whatever the partner did with the stick or the mouse (the shot itself is decided on the shooter's PC). The engine keeps the aim pitch in player `+0x798C`
+  (duplicate `+0x7990`; about -0.96 looking up, +0.98 level) and copies it every frame from the aim camera (`FUN_0070F790`); on a puppet that is this PC's camera, which is why a write from outside is undone at once.
+- The sender sends its `+0x798C` (`aimp` in STATE, protocol.md 4.1); the receiver wraps `FUN_0070F790` (inline hook, six bytes checked) and, for the puppet only and while the value is fresh (400 ms), writes the partner's
+  value after the original copy. A 0.3.4 sender sends 0 = no value: nothing changes. Switch `net pitch [0|1]` / `REV2_AIMPITCH=0`; `net pitch` prints the counters.
+- Pad and keyboard + mouse senders are alike: the value is the engine's own, read after the game's input processing.
+

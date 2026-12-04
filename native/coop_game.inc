@@ -73,6 +73,8 @@ static int g_dl_on;                      /* the rule is active this pass (downed
 static int downed_hit(unsigned p, int *amount);
 static void downed_command(const char *rest, char *out, int size);
 static int g_w_on, g_w_env, g_w_replica_ai;   /* g_w_replica_ai: 1 = replicas on a client keep their own AI (world.inc) */
+static void pit_set_remote(unsigned puppet, int16_t aimp);   /* pitch.inc (0.3.5) */
+static void pit_command(const char *rest, char *out, size_t size);
 static void lm_glue_init(int no_rejoin);   /* lobbymust.inc (0.2.0): a lost partner / host, End Co-Op, the end of Episode 1 */
 static void lm_note(const gnote_t *n);
 static void lm_frame(void);
@@ -218,6 +220,28 @@ static cs_t *net_session(void)
     return g_cs;
 }
 
+/* The game's exit (0.3.5; Rev1 0.3.0 found it: the net thread went on calling NetworkingMessages002 ReceiveMessagesOnChannel while the game shut Steam down and died inside steamclient.dll):
+ * the session is left ONCE, on its own thread so that a lock held by a crashed thread cannot hang the exit, before SteamAPI_Shutdown / ExitProcess. LEAVE goes to the partner, the transport
+ * (net thread, lobby, pipe) is closed while Steam is still there. */
+static volatile LONG g_exit_done;
+static DWORD WINAPI exit_thread(LPVOID arg)
+{
+    (void)arg;
+    if (g_cs && cs_active(g_cs)) cs_leave(g_cs, CP_LEAVE_QUIT);
+    return 0;
+}
+void coop_game_exit_once(unsigned wait_ms)
+{
+    if (InterlockedExchange(&g_exit_done, 1))
+        return;
+    HANDLE t = CreateThread(NULL, 0, exit_thread, NULL, 0, NULL);
+    if (!t)
+        return;
+    DWORD w = WaitForSingleObject(t, wait_ms);
+    r2_log(NETLOG_PREFIX "the game is closing: the session %s", w == WAIT_OBJECT_0 ? "was closed before Steam went away" : "could not be closed in time (left as it is)");
+    CloseHandle(t);
+}
+
 /* ---------------------------------------------------------------- game queries and actions */
 static unsigned story_block(void) { return rd32(0x157D120); }
 static unsigned story_area_id(void) { unsigned sb = story_block(); return sb ? rd32(sb + 0x140380) : 0; }
@@ -287,6 +311,7 @@ static int sample_local(cp_state *st)
     float mv = rdf(p + 0x792C);
     st->move = (uint8_t)(mv <= 0 ? 0 : mv >= 1 ? 255 : (int)(mv * 255.0f));
     st->elev = (int16_t)(int)(rdf(p + 0x7954) * 100.0f);
+    st->aimp = (st->ctrl & 4u) ? cp_aimp_enc(rdf(p + 0x798C)) : 0;   /* 0.3.5: the aim pitch value the engine keeps in +0x798C, only while aiming (ctrl bit 2); Rev2 never replayed any pitch: the partner's pistol arm stayed level */
     {   /* 6g: the engine's own game-over state (glue_logic.h): the dead mask of sGameMan, the game-over state of aGame, the engine's per-pass predicate. 6f guessed from hp / action id and missed a held human's fall into the void (hp 96, act INT_MIN, pstate 4000) */
         unsigned gm0 = rd32(0x157AE00), ag = game_area();
         glue_dead_t dd;
@@ -394,6 +419,7 @@ static void apply_remote(const cp_state *o)
     }
     float aim = o->aim;
     wr(p + 0x7950, &aim, 4);
+    pit_set_remote(p, o->aimp);   /* pitch.inc: the partner's aim pitch; the stub in the engine's aim pose function puts it into the puppet's camera object and +0x798C / +0x7990 */
     wr(p + 0x7960, o->aimv, 12);
     unsigned pup_cur = rd32(p + 0x1A54);
     int pup_scripted = 0;   /* 6f: the puppet stands in a scripted action on THIS PC (a door's Sync event, an enemy's grab, a scene) while its owner is in one too (HELD flag): forcing the owner's idle action over it
@@ -1245,6 +1271,8 @@ int coop_net_command(const char *arg, char *out, int size)
             return 1;
         }
         pm_command(rest, out, size);
+    } else if (!strcmp(cmd, "pitch")) {   /* net pitch [0|1]: 0.3.5, the partner's aim pitch on the puppet (pitch.inc) */
+        pit_command(rest, out, (size_t)size);
     } else if (!strcmp(cmd, "w")) {   /* net w on|off|observe|guard|log|status|obj|spawn: stage 6 world sync (world.inc) */
         w_command(rest, out, size);
     } else if (!strcmp(cmd, "ach")) {   /* net ach status|totals|table|gate|fwd|...: stage 8b achievements (ach.inc); game thread */

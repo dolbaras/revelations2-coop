@@ -13,6 +13,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/* the aim pitch value on the wire (0.3.5): value * 16384 as an int16; 0 means "no value" (a 0.3.4 sender writes 0 there), an exact 0.0 is sent as 1 */
+static inline int16_t cp_aimp_enc(float v)
+{
+    if (!(v > -1.99f && v < 1.99f)) return 0;
+    int x = (int)(v * 16384.0f + (v < 0 ? -0.5f : 0.5f));
+    return (int16_t)(x == 0 ? 1 : x);
+}
+static inline int cp_aimp_dec(int16_t i, float *v)
+{
+    if (!i) return 0;
+    *v = (float)i / 16384.0f;
+    return 1;
+}
+
 #define CP_PROTO_VERSION 3u   /* layout of the messages below (2: STATE grew from 40 to 60 bytes, stage 5; 3: the co-op save key in HELLO and in every lobby row, 0.3.1) */
 #define CP_PROTO_MIN 3u       /* oldest version this build still talks (a version 2 lobby row has no save key: refused by the version gate) */
 #define CP_MAGIC 0x50433252u  /* bytes 'R' '2' 'C' 'P' */
@@ -162,7 +176,8 @@ typedef struct {
     uint32_t ctrl;          /* the game's player control state flags (+0x78E8: bit 2 = aiming, ...) */
     uint16_t item[3];       /* item ids in the weapon slots 1..3 (0 = empty): inventory entry +4 of the entry FUN_006fb270(slot) names */
     uint8_t move;           /* locomotion intensity 0..255 (+0x792C: 0 idle, 255 full walk/run blend) */
-    int16_t elev;           /* aim elevation, degrees * 100 (+0x7954) */
+    int16_t elev;           /* aim elevation, degrees * 100 (+0x7954) (0.3.5: NOT the pitch: it stays about -153.9 whatever the stick does; kept on the wire for older peers) */
+    int16_t aimp;           /* 0.3.5: the sender's aim pitch value (player +0x798C, about -1 looking up .. +1 level / down) * 16384, see cp_aimp_enc; 0 = not sent (an older sender) */
     /* 0.3.2 anim032: the motion tail (forward rule: appended after the 60 bytes, an older decoder ignores it; mo_n = 0: no tail on the wire) */
     uint8_t mo_n;           /* layers in mo[] (0..CP_MO_MAX) */
     uint8_t mo_kind;        /* CP_MOK_* */

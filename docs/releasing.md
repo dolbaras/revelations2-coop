@@ -403,3 +403,18 @@ players, quick weapon menu, item menu, key item, item pop-up, subtitle, pause me
 The two-PC regression (five slots through `work/rel032fin/fin.sh` plus `lab/pg_pair.sh`, the host a mini PC, the client the main PC) was run on the package DLL `d4bff3f5...` itself on 2026-12-01: scene sync / actor rule, Episode 2 + stage 600 (50 enemies) with retry, Episode 1 interactions and motions, the guest's power switch, the GRANT hold (second run: the first run took the plain path), and the partner gate PG1-PG4; every slot restored byte for byte, no access violation, no stall over 30 s.
 
 **Published 2026-12-01** (v0.3.4, Latest; public commit `3a653af`, noreply identity). The release assets carry the GitHub digests equal to the package: zip `187c2d42b465a295500dfff9b414973314f3e91b443d83dc959c490ea6deca44`, setup exe `bc797a17065e33e31af355d4d820796d0a9f03d7661cd2dfbc4e7c039981e5c5`. Checked after the release: `releases/latest` = `v0.3.4`, not a draft, not a pre-release; `tests/test_installer.ps1 -Online` 336 of 336; the real-feed update from the published 0.3.3 package (`lab/rehearse-034.ps1 -PostPublish`): the installed 0.3.3 launcher installed 0.3.4 itself, `checksum ok`, `version.txt` 0.3.4 (4 of 4).
+
+## 0.3.5 (prepared 2026-12-04; nothing is published until the owner says so)
+
+Two fixes taken over from the Revelations 1 mod and proven for this game: the crash when the game is closed while linked over Steam (`coop_game_exit_once` at `SteamAPI_Shutdown` / `ExitProcess`,
+`cst_real_mark_down`, the crash log with thread and frames; world.md "Leaving the game while linked") and the partner's aim pitch (the STATE message's spare 16 bits `aimp`, `native/pitch.inc`, `net pitch`;
+world.md "The partner's aim pitch"). `R2_VERSION` = 0.3.5; `CP_PROTO_VERSION` stays 3 (forward rule), both PCs still need the same package version. Audited and unchanged: the second player's low-health look
+in the split screen, the motion mirror (generic), the story-walk wait.
+
+Package of this preparation (`work/dist-035`, from the dry export `work/pubdry-035` of the commit `4f97bce` on `rev2-035-release`): zip `53113aaf...` (21 files), setup exe `288170b9...`, DLL `ede978f1...` (full values in
+`lab/publish-0.3.5-checklist.md` and in the release notes). The lab DLL `native/build-b5` is the same source with the lab-only research switches.
+Verified offline: `sh tests/build.sh` exit 0 (also in the exported public tree); `tests/test_installer.ps1 -OldZip work/dist-034r/revelations2-coop-0.3.4.zip` 331 of 331 (Windows `powershell.exe`, not `pwsh`);
+the self-update rehearsal 0.3.4 -> 0.3.5 (`lab/rehearse-035.ps1`) 8 of 8.
+Verified live: see the checklist (a real Steam pair for the exit race: the 0.3.4 build crashed in one of two tries, the new one in none; the aim pitch with pictures; the N100 package proof; the two-PC regression
+on the package DLL).
+

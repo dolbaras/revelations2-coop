@@ -14,6 +14,19 @@ static void hex(const uint8_t *b, size_t n, char *o)
     for (size_t i = 0; i < n; i++) sprintf(o + 2 * i, "%02x", b[i]);
 }
 
+static void test_aimp(void)
+{
+    float v;
+    CHECK(cp_aimp_enc(0.0f) == 1 && cp_aimp_dec(1, &v) && fabsf(v) < 0.001f);   /* an exact 0.0 is sent as 1: 0 means "no value" */
+    CHECK(!cp_aimp_dec(0, &v));
+    for (int i = -19; i <= 19; i++) {
+        float x = (float)i / 10.0f;
+        CHECK(cp_aimp_dec(cp_aimp_enc(x), &v) && fabsf(v - x) < 0.0002f);
+    }
+    CHECK(cp_aimp_enc(-0.961f) < 0 && cp_aimp_dec(cp_aimp_enc(-0.961f), &v) && fabsf(v + 0.961f) < 0.0001f);
+    CHECK(cp_aimp_enc(2.5f) == 0 && cp_aimp_enc(-2.5f) == 0 && cp_aimp_enc(NAN) == 0);   /* out of range / not a number: no value */
+}
+
 static void sample_session(cp_session *s)
 {
     memset(s, 0, sizeof *s);
@@ -35,7 +48,7 @@ static int state_eq(const cp_state *a, const cp_state *b)
            fabsf(a->yaw - b->yaw) < 1.0f / 10000.0f && a->action == b->action && a->hp == b->hp && a->hpmax == b->hpmax && fabsf(a->aim - b->aim) < 0.006f &&
            fabsf(a->aimv[0] - b->aimv[0]) < 0.0001f && fabsf(a->aimv[1] - b->aimv[1]) < 0.0001f && fabsf(a->aimv[2] - b->aimv[2]) < 0.0001f && a->weapon == b->weapon &&
            a->epoch == b->epoch && a->flags == b->flags && a->pstate == b->pstate && a->ctrl == b->ctrl && a->item[0] == b->item[0] && a->item[1] == b->item[1] && a->item[2] == b->item[2] &&
-           a->move == b->move && a->elev == b->elev;
+           a->move == b->move && a->elev == b->elev && a->aimp == b->aimp;
 }
 
 static void make_all(cp_msg *m, int *n)
@@ -88,7 +101,7 @@ static void make_all(cp_msg *m, int *n)
     m[k].type = CP_STATE;
     s->pid = 1, s->seq = 513, s->t_ms = 0xDEADBEEFu, s->pos[0] = 123.5f, s->pos[1] = -4.25f, s->pos[2] = 99999.0f, s->yaw = -1.5707964f, s->action = 3, s->hp = 640, s->hpmax = 800, s->aim = -12.34f;
     s->aimv[0] = 0.5f, s->aimv[1] = -0.25f, s->aimv[2] = 0.8f, s->weapon = 5, s->epoch = 4, s->flags = CP_SF_AIMING | CP_SF_FLASHLIGHT;
-    s->pstate = 0x80000010u, s->ctrl = 0x04000004u, s->item[0] = 0x14d, s->item[1] = 0, s->item[2] = 0x201, s->move = 200, s->elev = -1234;
+    s->pstate = 0x80000010u, s->ctrl = 0x04000004u, s->item[0] = 0x14d, s->item[1] = 0, s->item[2] = 0x201, s->move = 200, s->elev = -1234, s->aimp = cp_aimp_enc(-0.961f);
     k++;
     *n = k;
 }
@@ -112,6 +125,7 @@ int main(void)
     cp_msg all[24], dec;
     int n = 0;
     make_all(all, &n);
+    test_aimp();   /* 0.3.5 */
 
     /* 1. round trip, strict prefixes fail, trailing bytes are ignored */
     for (int i = 0; i < n; i++) {
@@ -145,13 +159,13 @@ int main(void)
         m.type = CP_STATE;
         m.u.state.pid = 1, m.u.state.seq = 0x0102, m.u.state.t_ms = 0x00001000, m.u.state.pos[0] = 1.0f, m.u.state.pos[1] = 2.0f, m.u.state.pos[2] = -1.0f, m.u.state.yaw = 1.0f;
         m.u.state.action = 3, m.u.state.hp = 100, m.u.state.hpmax = 200, m.u.state.aim = 45.0f, m.u.state.aimv[2] = 1.0f, m.u.state.weapon = 7, m.u.state.epoch = 2, m.u.state.flags = 0x0101;
-        m.u.state.pstate = 0x11223344u, m.u.state.ctrl = 0x04, m.u.state.item[0] = 0x014d, m.u.state.item[2] = 0x0201, m.u.state.move = 255, m.u.state.elev = -500;
+        m.u.state.pstate = 0x11223344u, m.u.state.ctrl = 0x04, m.u.state.item[0] = 0x014d, m.u.state.item[2] = 0x0201, m.u.state.move = 255, m.u.state.elev = -500, m.u.state.aimp = cp_aimp_enc(0.5f);
         uint8_t b[96];
         char h[200];
         size_t len = cp_encode(&m, b, sizeof b);
         hex(b, len, h);
         CHECK(len == 60);
-        static const char *const want_state = "50" "01" "0201" "00100000" "0000803f" "00000040" "000080bf" "1027" "0300" "6400" "c800" "9411" "000000000040" "07" "02" "0101" "44332211" "04000000" "4d01" "0000" "0102" "ff00" "0cfe" "0000";
+        static const char *const want_state = "50" "01" "0201" "00100000" "0000803f" "00000040" "000080bf" "1027" "0300" "6400" "c800" "9411" "000000000040" "07" "02" "0101" "44332211" "04000000" "4d01" "0000" "0102" "ff00" "0cfe" "0020";   /* ... elev -500, then (0.3.5) aimp = 0.5 * 16384 = 0x2000 */
         CHECK(!strcmp(h, want_state));
         if (strcmp(h, want_state)) printf("state vector: %s\n", h);
         memset(&m, 0, sizeof m);

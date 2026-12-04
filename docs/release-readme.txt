@@ -25,6 +25,10 @@ What it does
 - Downed / revive (the host's choice in the room, on by default): a player whose health runs out lies down instead of dying and bleeds out after 60 seconds
   unless the partner holds the game's Rescue key next to him (keyboard: the "Rescue" key of the game's key settings, Tab by default; pad: Y). When both
   players are down, or one dies outright (a fall), it is game over for both.
+- Closing the game while you are linked to your partner over Steam no longer crashes it (0.3.5): the co-op session is closed first, the partner is told that you left, and only
+  then does the game shut Steam down.
+- The partner's character aims up and down (0.3.5): while a player aims, the partner's PC shows the pistol arm raised or lowered like the player's own (gamepad and keyboard +
+  mouse alike). Before, the partner always aimed level. Moira's flashlight is aimed through another path of the game and is not covered.
 - The area change waits for your partner (0.3.4): when the story is about to go on to the next area while your partner is not there yet, the PC that waits shows
   "Waiting for <name> at the next area. Call: G / L3+R3." and the PC whose player is still behind shows "<name> is waiting for you at the next area." The hold lasts up
   to 90 seconds (it was 25 seconds and silent). Press G (keyboard) or both stick clicks L3+R3 (pad) to call: the partner reads "<name> is calling you! The next area
@@ -92,6 +96,11 @@ Limits
 - The partner's motions (0.3.2): a partner carrying a box walks without the carrying pose; ladders and climbing were not reached in the lab.
 - The blade traps of Episode 1 (and similar traps that the story starts) run on each PC from the story flag, so their blades can be at different phases on
   the two screens; damage is always decided on the PC of the player who is hit.
+- Version 0.3.5 (closing the game while linked over Steam, the partner's aim up and down): the crash fix was shown on a real Steam pair of two accounts: with the 0.3.4 build the host
+  crashed when it closed the game in one of two tries, with 0.3.5 every close was clean (the old crash is a race, so "no crash" is evidence, not a guarantee). The aim was
+  shown with a gamepad (right stick up, down) and with the mouse (up) on the other PC's screen in Episode 2; Moira's flashlight aim, carrying an object while aiming and a gamepad
+  or mouse of a real person were not tried. In the split screen the low-health picture of the second player was seen (the game's own blood over the whole half, side by side);
+  his bottom view in the top / bottom layout was not caught.
 - Version 0.3.4 (the area-change wait, the "Co-op settings" page, the title tag, the split screen on one PC): checked in the lab on two PCs and on one PC with pretended
   input (keys and pad states put into the game process); a physical keyboard, mouse or gamepad was not used. The split layouts were looked at in 16:9 (1280x720 and
   1920x1080) only; other aspect ratios (for example ultrawide) were not, and Fusion Fix (a third-party widescreen fix that also changes the split-screen rectangles) was

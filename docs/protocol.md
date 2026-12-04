@@ -113,8 +113,8 @@ Blocks: **session** = `u32 id` `u8 game_type` `u8 episode` `u8 part` `u8 difficu
 | 48 | u16 x3 | item | item ids in the weapon slots 1..3 (0 = empty): inventory entry `+4` of the entry `FUN_006FB270(slot type)` names in the sender's personal inventory |
 | 54 | u8 | move | locomotion intensity 0..255 (`+0x792C`; the walk/run blend the engine's remote-movement helper takes) |
 | 55 | u8 | - | reserved 0 |
-| 56 | i16 | elev | aim elevation, degrees * 100 (`+0x7954`) |
-| 58 | u16 | - | reserved 0 |
+| 56 | i16 | elev | (0.3.5: NOT the pitch; the value of `+0x7954` stays about -153.9 whatever the stick does, kept for older peers, nothing reads it) |
+| 58 | i16 | aimp | (0.3.5, was reserved 0) the sender's aim pitch value (`+0x798C`, about -1 looking up .. +1 level) * 16384; 0 = not sent (a 0.3.4 sender), an exact 0.0 is sent as 1. The receiver's `pitch.inc` puts it into the puppet's `+0x798C` / `+0x7990` (forward rule: no version change) |
 
 `weapon` (offset 36) now means the weapon slot in the hand (`FUN_006FB060`: 0 none, 1..3 weapon slots, 4 special). A decoder ignores trailing bytes, so later versions may append fields; any change of a field above needs a new version.
 

@@ -540,6 +540,7 @@ static void w_orphan_reset(void);   /* below: the orphan table of the replicas (
 static void w_orphan_status(char *out, int size);
 #include "story.inc"
 #include "scene.inc"   /* scene032: the cutscene sync (needs story.inc; door.inc calls scene_door_veto) */
+#include "pitch.inc"   /* 0.3.5: the partner's aim pitch on the puppet (a stub in the engine's aim pose function) */
 #include "pgate.inc"   /* 0.3.4: the partner gate of the stage change (needs scene.inc: sc_partner; scen.inc reports the hold) */
 #include "door.inc"
 #include "objsync.inc"
@@ -691,6 +692,7 @@ static int w_install(void)
     story_install(&ok);
     scene_install(&ok);
     pgate_install();
+    pit_install();
     scen_install(&ok);
     for (int i = 0; i < W_NVT; i++) {   /* slot 234 of every enemy class vtable (checked against the value read from the image) */
         unsigned slot = w_vts[i].vt + 4 * 234, cur = 0;
