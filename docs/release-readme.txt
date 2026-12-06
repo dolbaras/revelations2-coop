@@ -29,6 +29,9 @@ What it does
   then does the game shut Steam down.
 - The partner's character aims up and down (0.3.5): while a player aims, the partner's PC shows the pistol arm raised or lowered like the player's own (gamepad and keyboard +
   mouse alike). Before, the partner always aimed level. Moira's flashlight is aimed through another path of the game and is not covered.
+- The weapon bench (0.3.6): when your partner uses a weapon bench, your PC no longer tries to open it as well. Before, that crashed the game of the other player (an access violation
+  inside the game's own code: the bench's action starts with no player to use it); it was found in the logs that a player sent in (issues #2 and #3 of the public repository). The bench
+  screen is each player's own; nothing of it is shared. If the game does stop, the crash log now also names the game's own failed check when that was the cause.
 - The area change waits for your partner (0.3.4): when the story is about to go on to the next area while your partner is not there yet, the PC that waits shows
   "Waiting for <name> at the next area. Call: G / L3+R3." and the PC whose player is still behind shows "<name> is waiting for you at the next area." The hold lasts up
   to 90 seconds (it was 25 seconds and silent). Press G (keyboard) or both stick clicks L3+R3 (pad) to call: the partner reads "<name> is calling you! The next area
@@ -96,6 +99,10 @@ Limits
 - The partner's motions (0.3.2): a partner carrying a box walks without the carrying pose; ladders and climbing were not reached in the lab.
 - The blade traps of Episode 1 (and similar traps that the story starts) run on each PC from the story flag, so their blades can be at different phases on
   the two screens; damage is always decided on the PC of the player who is hit.
+- Version 0.3.6 (the weapon bench): the cause is shown in two real logs of a player (both PCs, version 0.3.5) and in the game's code; the fix is covered by unit tests and a two-PC
+  regression. The bench itself could not be brought up in the lab (it is not in the lists of the game's first area when a test jumps there), so the crash was NOT reproduced and the fix
+  was NOT shown on a real bench. Other hand-operated objects of the game that start an action with a player (levers, boards, drilled rocks: 0.3.2) were looked at; a few more
+  kinds were not checked one by one.
 - Version 0.3.5 (closing the game while linked over Steam, the partner's aim up and down): the crash fix was shown on a real Steam pair of two accounts: with the 0.3.4 build the host
   crashed when it closed the game in one of two tries, with 0.3.5 every close was clean (the old crash is a race, so "no crash" is evidence, not a guarantee). The aim was
   shown with a gamepad (right stick up, down) and with the mouse (up) on the other PC's screen in Episode 2; Moira's flashlight aim, carrying an object while aiming and a gamepad

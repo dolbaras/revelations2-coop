@@ -538,6 +538,30 @@ static void t_operated(void)
     CHECK(!os_door_apply(kl, 1, OS_ACT_NONE) && !os_door_apply(kl, 3, OS_ACT_NONE) && os_door_apply(kl, 2, OS_ACT_NONE));
 }
 
+/* 0.3.6 (issues #2 / #3 of the public repo = the real logs of issue #1, mod 0.3.5): the host used the weapon bench uSm1857 (100,9,0) (uSmRemodelTable: actions 0 Wait, 1 Remodel) and the guest
+ * applied the DOOR event as a bare ChangeAction(1): cSmRemodelTableAction Start (0x7FF910) calls the player-number getter 0x6FCDB0 on the action's user (null) = AV exe+2fcdb0 read 0x790C, 12 ms after
+ * `DOOR applied: uSm1857(4380) layout (100,9,0) action 0 -> 1`. The bench is each human's own screen: not sent, not replayed (neither 1 nor 0). Built with -DOS_MODEL_BEFORE_REMODEL (a plain set
+ * model) the checks fail. uSm1771 is the other uSmRemodelTable class of the game. */
+static void t_remodel(void)
+{
+    const char *b1857 = "vtable exe+f72620, DTI 0157691c: uSm1857(4380) : uSmRemodelTable(4380) : uSetModel(4350)";   /* (100,9,0) */
+    const char *b1771 = "vtable exe+f70000, DTI 0157695c: uSm1771(4380) : uSmRemodelTable(4380) : uSetModel(4350)";
+    int k1857 = os_kind_of(b1857), k1771 = os_kind_of(b1771);
+    CHECK(k1857 == OS_REMODEL_OP && k1771 == OS_REMODEL_OP);
+    CHECK(!os_is_coop(k1857) && !os_is_move(k1857));
+    /* nothing of the bench goes over the wire, whoever used it */
+    CHECK(!os_door_send(k1857, 1, OS_ACT_LOCAL, 2) && !os_door_send(k1857, 0, OS_ACT_LOCAL, 2) && !os_door_send(k1857, 1, OS_ACT_NONE, 0));
+    /* a DOOR event of an older sender (0.3.5 still sends it) is refused on every action, so the guest of the logs would live */
+    CHECK(!os_door_apply(k1857, 1, OS_ACT_NONE) && !os_door_apply(k1857, 1, OS_ACT_LOCAL) && !os_door_apply(k1857, 0, OS_ACT_NONE) && !os_door_apply(k1857, 0, OS_ACT_LOCAL));
+    CHECK(!os_door_apply(k1771, 1, OS_ACT_NONE) && !os_door_apply(k1771, 0, OS_ACT_NONE));
+    /* a class whose name merely contains the words stays what it was; the neighbours of the bench are unchanged */
+    CHECK(os_kind_of("x: uSmRemodelTableX(4380) : uSetModel(4350)") == OS_PLAIN);
+    CHECK(os_kind_of("x: uSm1873(4370) : uSmSurveillanceCamera(4370) : uSetModel(4350)") == OS_PLAIN);
+    CHECK(os_kind_of("x: uSm0453(43e0) : uSmSlideDoor(43e0) : uSmDoor(43e0) : uSetModel(4350)") == OS_PLAIN);
+    CHECK(os_door_apply(OS_PLAIN, 1, OS_ACT_NONE) && os_door_send(OS_PLAIN, 1, OS_ACT_NONE, 0));
+    CHECK(os_kind_of("x: uSm1840(4390) : uSmLever(4390) : uSmLeverBase(4380)") == OS_LEVER_OP);
+}
+
 int main(void)
 {
     t_kinds();
@@ -553,6 +577,7 @@ int main(void)
     t_digest();
     t_levers();
     t_operated();
+    t_remodel();
 #ifdef OS_MODEL_RELEASE020
     printf("objsync (model of release-020): %d checks, %d failed\n", g_checks, g_fail);
 #else

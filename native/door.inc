@@ -27,7 +27,7 @@ static int g_w_sm_sync = 1, g_w_sm_log = 200;
 static unsigned g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_missing, g_w_sm_same, g_w_sm_scan_t, g_w_sm_first, g_w_sm_n, g_w_sm_quiet_until, g_w_sm_throttled, g_w_sm_skipped_coop;
 static unsigned g_w_sm_cap = 192;
 static int g_w_sm_coop;   /* `net w doors coop 1`: co-op set models (uSmCoopBase family) are mirrored too, with the sender's human as the action's actor (stage 6d, research, off by default) */
-static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied;
+static unsigned g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_remodel_skip;
 static unsigned g_w_sm_snap_at, g_w_sm_snap_tx;   /* host: one snapshot of every learned set model 6 s after a level (re)load: a joiner / retry that is behind gets the host's door states */
 
 /* Co-op set models (uSmCoopBase family: uSmDoorCoop, uSmShutterCoop, uSmCoopDemo ...) run player-side events (cSmCoopBaseEventPl_*, started through the player's vtable +0x36C) and need the partner objects: a bare ChangeAction on one
@@ -206,7 +206,7 @@ static void w_sm_tick(void)
     if (g_w_sm_snap_at && (int)(now - g_w_sm_snap_at) >= 0 && g_cs && cs_is_host(g_cs)) {
         g_w_sm_snap_at = 0;
         for (int j = 0; j < (int)g_w_sm_cap; j++) {
-            if (!g_wsm[j].used || !g_wsm[j].ok || os_is_move(g_wsm[j].kind) || g_wsm[j].act < 0) continue;   /* movable set models: their action is a human's interaction (stage 10) */
+            if (!g_wsm[j].used || !g_wsm[j].ok || os_is_move(g_wsm[j].kind) || g_wsm[j].kind == OS_REMODEL_OP || g_wsm[j].act < 0) continue;   /* movable set models: their action is a human's interaction (stage 10) */
             unsigned char b[16];
             int prev = -1;
             memcpy(b, &g_wsm[j].a, 4), memcpy(b + 4, &g_wsm[j].b, 2), memcpy(b + 6, &g_wsm[j].c, 2), memcpy(b + 8, &g_wsm[j].act, 4), memcpy(b + 12, &prev, 4);
@@ -297,6 +297,13 @@ static void w_sm_event(const cp_event *e)
     if (!coop) {   /* stage 10: push boxes / carried objects: only what needs no actor (os_door_apply) */
         int la = os_is_move(kind) ? w_sm_actor_rel(o) : OS_ACT_NONE;
         if (!os_door_apply(kind, act, la)) {
+            if (kind == OS_REMODEL_OP) {   /* 0.3.6 (objsync_logic.h OS_REMODEL_OP): the weapon bench is each human's own screen; a bare ChangeAction has no user (null actor -> AV exe+2fcdb0, issues #2 / #3) */
+                static unsigned remodel_logs;
+                char rcn[100];
+                g_w_sm_remodel_skip++;
+                if (remodel_logs++ < 20) r2_log(W_LOG "DOOR: (%d,%u,%u) %s action %d not replayed: the weapon bench is used by the human at it, a bare ChangeAction has no user (the crash of issues #2 / #3)", a, b, c, w_class(o, rcn, sizeof rcn), act);
+                return;
+            }
             if (kind == OS_LEVER_OP) {   /* 0.3.2 (objsync_logic.h OS_LEVER_OP): the pull / push-back of this lever needs the puller's character here; its end pose comes with the partner's next step, its story flag with the SF sync */
                 static unsigned lever_logs;
                 char lcn[100];
@@ -487,7 +494,7 @@ static void w_sm_command(const char *arg, char *out, int size)
     o += snprintf(out + o, size - o, "doors: sync %s, learned %u, sent %u, received %u (applied %u, already same %u, object missing %u), throttled %u, co-op set models skipped %u", g_w_sm_sync ? "on" : "off", g_w_sm_first, g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_same, g_w_sm_missing, g_w_sm_throttled, g_w_sm_skipped_coop);
     o += snprintf(out + o, size - o, "; co-op mirror %s (mode %d: 2 = stock press steps for shutters / pair co-op, 3 = for all; sent %u, received %u, applied %u, full press %u, refused here %u, echoes not sent %u, alias %u, access held %u (switch %d))",
                   g_w_sm_coop ? "ON" : "off", g_w_sm_coop, g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_full, g_w_sm_replay_refused, g_w_sm_echo_skip, g_w_sm_alias, g_w_sm_access_ovr, g_w_sm_access);
-    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u", g_w_sm_move_skip, g_w_sm_move_refused);
+    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u; weapon bench actions not replayed %u", g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_remodel_skip);
     if (!strncmp(arg, "info", 4)) {   /* net w doors info <a> <b> <c>: the set model and its embedded action object (+0x1A38): words 0..0x30 and the class chain */
         int a = 0;
         unsigned b = 0, c = 0;

@@ -62,6 +62,9 @@ if ./build/test_objsync_prelever.exe > build/test_objsync_prelever.txt; then ech
 # 0.3.2 audit: the plank board and the drilled rock (their breaking steps read the operating character with no null check); built with both plain the checks have to fail
 "$ZIG" cc $CF -DOS_MODEL_BEFORE_OPS -o build/test_objsync_preops.exe test_objsync.c
 if ./build/test_objsync_preops.exe > build/test_objsync_preops.txt; then echo "FAIL: test_objsync passes on the model before the board / rock rule"; exit 1; fi
+# 0.3.6 (issues #2 / #3, real logs of issue #1): the weapon bench uSmRemodelTable is never mirrored (a bare ChangeAction has no user: AV exe+2fcdb0 on the guest); built as a plain set model the checks have to fail
+"$ZIG" cc $CF -DOS_MODEL_BEFORE_REMODEL -o build/test_objsync_preremodel.exe test_objsync.c
+if ./build/test_objsync_preremodel.exe > build/test_objsync_preremodel.txt; then echo "FAIL: test_objsync passes on the model before the weapon bench rule"; exit 1; fi
 # 0.2.1 coopsave (native/coopsave_logic.h): a co-op game uses its own save; the solo save (Steam's DATA0.DAT) is never written by it. Built as the 0.2.0 model
 # (no routing: the co-op checkpoints go into the solo save) the checks have to fail
 "$ZIG" cc $CF -o build/test_coopsave.exe test_coopsave.c
@@ -213,6 +216,9 @@ if ./build/test_lang.exe "${ARC%/nativePCNext/*}" > build/test_lang.txt; then ta
 # 0.3.4 pause-menu co-op settings page: the rows per mode, the downed cycle, the input cycle, all 12 languages
 "$ZIG" cc $CF -I"$ENET/include" -o build/test_pausepanel.exe test_pausepanel.c ../native/lobby_text.c
 if ./build/test_pausepanel.exe > build/test_pausepanel.txt; then tail -1 build/test_pausepanel.txt; else grep "^FAIL" build/test_pausepanel.txt; echo "FAIL: test_pausepanel"; exit 1; fi
+# 0.3.6: the crash log names the game's own failed check (the assert function ends the game by writing to address 0) and logs the other fatal exception codes
+"$ZIG" cc $CF -o build/test_crashlog.exe test_crashlog.c
+if ./build/test_crashlog.exe > build/test_crashlog.txt; then tail -1 build/test_crashlog.txt; else grep "^FAIL" build/test_crashlog.txt; echo "FAIL: test_crashlog"; exit 1; fi
 # 0.3.4 split-screen layout (native/layout_logic.h): the viewport rects of the stock and the side-by-side layout
 "$ZIG" cc $CF -o build/test_layout.exe test_layout.c
 if ./build/test_layout.exe > build/test_layout.txt; then tail -1 build/test_layout.txt; else grep "^FAIL" build/test_layout.txt; echo "FAIL: test_layout"; exit 1; fi

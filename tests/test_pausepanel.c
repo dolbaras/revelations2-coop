@@ -34,9 +34,9 @@ int main(void)
         memset(&f, 0, sizeof f);
         f.mode = PPM_HOST, f.partner_here = 1, f.partner_ping = 42, f.flags = 1, f.input_pref = 2;
         snprintf(f.partner, sizeof f.partner, "Anna");
-        snprintf(f.version, sizeof f.version, "Resident Evil Revelations 2 Co-op 0.3.5");
+        snprintf(f.version, sizeof f.version, "Resident Evil Revelations 2 Co-op 0.3.6");
         int k = pp_build(&f, tx, NULL, r);
-        CHECK(k == 6 && r[0].action == PPA_NONE && r[0].grey && strstr(r[0].text, "0.3.5") && r[1].grey && strstr(r[1].text, "Anna") && strstr(r[1].text, "42"), "host with a partner: %d rows, first '%s' (lang %d)", k, k ? r[0].text : "", g_lang);
+        CHECK(k == 6 && r[0].action == PPA_NONE && r[0].grey && strstr(r[0].text, "0.3.6") && r[1].grey && strstr(r[1].text, "Anna") && strstr(r[1].text, "42"), "host with a partner: %d rows, first '%s' (lang %d)", k, k ? r[0].text : "", g_lang);
         CHECK(has(r, k, PPA_DOWNED) && !find(r, k, PPA_DOWNED)->grey, "host edits the downed rule");
         CHECK(has(r, k, PPA_INPUT) && has(r, k, PPA_REMOVE) && has(r, k, PPA_BACK) && !has(r, k, PPA_LEAVE), "host rows");
         CHECK(strstr(find(r, k, PPA_DOWNED)->text, "60"), "60 s shown: '%s'", find(r, k, PPA_DOWNED)->text);

@@ -25,6 +25,7 @@
 #include "testbox_logic.h"
 #include "chain_logic.h"
 #include "gate_logic.h"
+#include "crashlog_logic.h"
 
 typedef HRESULT (WINAPI *DirectInput8Create_t)(HINSTANCE, DWORD, REFIID, LPVOID *, LPUNKNOWN);
 static DirectInput8Create_t real_DirectInput8Create;
@@ -275,12 +276,36 @@ static LONG CALLBACK log_access_violation(EXCEPTION_POINTERS *x)
     static LONG seen;
     EXCEPTION_RECORD *r = x->ExceptionRecord;
     CONTEXT *c = x->ContextRecord;
+    BYTE *exe = (BYTE *)GetModuleHandleA(NULL);
+    if (cl_is_other_fatal(r->ExceptionCode)) {   /* 0.3.6: a crash that is not an access violation (illegal instruction, divide by zero, stack overflow, heap corruption, fast fail) left no line at all */
+        static LONG seen_other;
+        if (InterlockedIncrement(&seen_other) <= 4)
+            r2_log("fatal exception %08lx at %p (exe+%lx, thread %lu, process %lu)", (unsigned long)r->ExceptionCode, r->ExceptionAddress, (unsigned long)((BYTE *)r->ExceptionAddress - exe), GetCurrentThreadId(), GetCurrentProcessId());
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     if (r->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || InterlockedIncrement(&seen) > 6)
         return EXCEPTION_CONTINUE_SEARCH;
-    BYTE *exe = (BYTE *)GetModuleHandleA(NULL);
     r2_log("AccessViolation at %p (exe+%lx) %s %p eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx ebp=%08lx esp=%08lx",
            r->ExceptionAddress, (unsigned long)((BYTE *)r->ExceptionAddress - exe), r->ExceptionInformation[0] ? "write" : "read",
            (void *)r->ExceptionInformation[1], c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
+    {   /* 0.3.6: the game ends itself on a failed check of its own by writing to address 0 (crashlog_logic.h): say WHICH check */
+        unsigned char code8[8];
+        if (r2_safe_read(r->ExceptionAddress, code8, 8) &&
+            cl_is_assert_fault((uint32_t)((BYTE *)r->ExceptionAddress - exe), (int)r->ExceptionInformation[0], (uint32_t)r->ExceptionInformation[1], code8)) {
+            unsigned a3[3] = {0, 0, 0};
+            unsigned char fb[160], eb[160];
+            char ft[700], et[700];
+            memset(fb, 0, sizeof fb), memset(eb, 0, sizeof eb);
+            if (r2_safe_read((const void *)(c->Esp + CL_ASSERT_ESP_FILE), a3, 12)) {
+                for (int k = 0; k < 160; k++)
+                    if (!r2_safe_read((const void *)(a3[0] + (unsigned)k), fb + k, 1) || !fb[k]) break;
+                for (int k = 0; k < 160; k++)
+                    if (!r2_safe_read((const void *)(a3[2] + (unsigned)k), eb + k, 1) || !eb[k]) break;
+            }
+            cl_safe_text(ft, sizeof ft, (const unsigned char *)cl_base_name((const char *)fb), 159), cl_safe_text(et, sizeof et, eb, 159);   /* the short file name first: the backslashes of the path would be escaped */
+            r2_log("  THE GAME'S OWN CHECK FAILED (it ends the game by writing to address 0): \"%s\" at %s line %u", et, ft, a3[1]);
+        }
+    }
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(exe + ((IMAGE_DOS_HEADER *)exe)->e_lfanew);
     DWORD lo = (DWORD)exe, hi = lo + nt->OptionalHeader.SizeOfImage;
     NT_TIB *tib = (NT_TIB *)NtCurrentTeb();

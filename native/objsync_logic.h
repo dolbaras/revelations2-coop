@@ -30,6 +30,7 @@ enum os_kind {
     ,OS_LEVER_OP       /* 0.3.2 (pair run g032g4g): levers whose pull / push-back actions (1 OnMove, 3 OffMove) dereference the pulling character without a null check: uSm1840 (a uSmLever: exe+3c4179, `class id & 0xfff == 0x840`) and the uSmLeverOnOff family (exe 0x7c8950 / 0x7c8820); the receiver plays only the end poses (0 Off, 2 On, 4 OnReturn) */
     ,OS_BOARD_OP       /* 0.3.2 audit: uSmBarBoard (the planks across doors): its Break start (action 1, 0x743130) calls the operator's ChangeAction through a pointer that is null on the receiver (FUN_00743d80(null) = 0 -> (*op)->vf 0xB8): only 1 is skipped */
     ,OS_ROCK_OP        /* 0.3.2 audit: uSmDrilledRock: Breaking (1, 0x786D00) and Cancel (3, 0x786DC0) read the operator (+0x24) with no null check: 1 and 3 are skipped; Wait (0) and Broken (2) are replayed */
+    ,OS_REMODEL_OP     /* 0.3.6 (issues #2 / #3 of the public repo, real logs of #1): uSmRemodelTable = the weapon bench (uSm1857 (100,9,0) ...): its Remodel action (1, cSmRemodelTableAction Start 0x7FF910) takes the user from action+0xC and, with the game's own net session off (our co-op), calls the player-number getter 0x6FCDB0 on it with no null check: a bare ChangeAction on the other PC crashed the guest (AV exe+2fcdb0, read 0x790C, 12 ms after `DOOR applied`). The bench screen is each human's own: never sent, never replayed */
 };
 
 /* a whole class name in the chain text of classes_name ("vtable exe+.., DTI ..: uSm0418(43d0) : uSmShutterCoop(43d0) : ..."): the name is followed by '(' */
@@ -58,6 +59,9 @@ static int os_kind_of(const char *chain)
     if (os_has_class(p, "uSmBarBoard")) return OS_BOARD_OP;
     if (os_has_class(p, "uSmDrilledRock")) return OS_ROCK_OP;
 #endif
+#ifndef OS_MODEL_BEFORE_REMODEL
+    if (os_has_class(p, "uSmRemodelTable")) return OS_REMODEL_OP;
+#endif
     if (os_has_class(p, "uSmDoorCoop")) return OS_COOP_DOOR;
     if (os_has_class(p, "uSmShutterCoop")) return OS_COOP_SHUTTER;
     if (os_has_class(p, "uSmPairCoop")) return OS_COOP_PAIR;
@@ -83,7 +87,7 @@ static int os_carry_break_act(int act) { return act == 2 || act == 3 || act == 4
 /* the sender's scan saw the action id of a set model change: send DOOR? (coop_mode = `net w doors coop`, 0 = co-op set models are not mirrored) */
 static int os_door_send(int kind, int act, int actor, int coop_mode)
 {
-    if (kind == OS_SCRIPTED) return 0;
+    if (kind == OS_SCRIPTED || kind == OS_REMODEL_OP) return 0;   /* OS_REMODEL_OP: the weapon bench is each human's own screen (0.3.6) */
     if (os_is_coop(kind)) {
         if (!coop_mode) return 0;
 #ifdef OS_MODEL_RELEASE020
@@ -104,7 +108,7 @@ static int os_door_send(int kind, int act, int actor, int coop_mode)
 /* the receiver got DOOR for a set model that is not co-op: apply it with ChangeAction(act, 1, 0, -1, 0)? (local_actor: the actor of this PC's copy) */
 static int os_door_apply(int kind, int act, int local_actor)
 {
-    if (kind == OS_SCRIPTED) return 0;
+    if (kind == OS_SCRIPTED || kind == OS_REMODEL_OP) return 0;   /* OS_REMODEL_OP (0.3.6): neither the use (1) nor the return to waiting (0) of the bench: a bare ChangeAction has no user and crashed the partner, and a `0` would end the screen this PC's own human may have open */
     if (kind == OS_LEVER_OP) return act != 1 && act != 3;   /* 0.3.2: the pull (1) and the push-back (3) need the puller's character on this PC (a bare ChangeAction crashed the host: AV exe+3c4179, g032g4g); the end poses need none (decompiled starts 0x7c3f00 / 0x7c4040 / 0x7c41f0, OnOff 0x7c87b0 / 0x7c8900 / 0x7c8a20) */
     if (kind == OS_BOARD_OP) return act != 1;   /* 0.3.2 audit: the board's Break needs the breaking character; Wait 0 / BreakFinish 2 / Broken 3 need none (0x7433E0 / 0x743290 / 0x743330) */
     if (kind == OS_ROCK_OP) return act != 1 && act != 3;   /* 0.3.2 audit: Breaking 1 / Cancel 3 need the operator; Wait 0 (0x786DF0, its helper 0x787F40 checks for null) / Broken 2 (0x786D70) need none */
