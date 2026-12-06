@@ -404,7 +404,7 @@ The two-PC regression (five slots through `work/rel032fin/fin.sh` plus `lab/pg_p
 
 **Published 2026-12-01** (v0.3.4, Latest; public commit `3a653af`, noreply identity). The release assets carry the GitHub digests equal to the package: zip `187c2d42b465a295500dfff9b414973314f3e91b443d83dc959c490ea6deca44`, setup exe `bc797a17065e33e31af355d4d820796d0a9f03d7661cd2dfbc4e7c039981e5c5`. Checked after the release: `releases/latest` = `v0.3.4`, not a draft, not a pre-release; `tests/test_installer.ps1 -Online` 336 of 336; the real-feed update from the published 0.3.3 package (`lab/rehearse-034.ps1 -PostPublish`): the installed 0.3.3 launcher installed 0.3.4 itself, `checksum ok`, `version.txt` 0.3.4 (4 of 4).
 
-## 0.3.6 (prepared 2026-12-06; nothing is published until the owner says so)
+## 0.3.6 (PUBLISHED 2026-12-06)
 
 The guest crash of the public issues #1 / #2 / #3 (real logs of a LAN pair on 0.3.5, both PCs also ran the third-party FusionFix ASI): the host used the weapon bench `uSm1857` (class chain `uSm1857 : uSmRemodelTable`,
 layout (100,9,0), actions 0 Wait / 1 Remodel) and the guest applied the DOOR event as a bare `ChangeAction(1)`: `cSmRemodelTableAction` Start (0x7FF910) takes the user from `action+0xC` (null) and, with the game's own
@@ -431,3 +431,4 @@ the self-update rehearsal 0.3.4 -> 0.3.5 (`lab/rehearse-035.ps1`) 8 of 8.
 Verified live: see the checklist (a real Steam pair for the exit race: the 0.3.4 build crashed in one of two tries, the new one in none; the aim pitch with pictures; the N100 package proof; the two-PC regression
 on the package DLL).
 
+- **Published 2026-12-06 (0.3.6):** public commit 654f83c (one export commit, noreply identity), tag/release `v0.3.6` (full release, not pre-release, not draft, Latest). Asset digests as published: zip `2b8d83f1d41384928474c42fbcf03c474f3a6b594ea58f11c06c458b13dbe231`, setup `13f3ca0bd8fc6a3b748b22e6aac6c382f0d17fed6b6ae4396063a84c8faf52d4`; DLL in the zip `a5d49624d09ca2a16c8a87253fbe6ed200ddb6d446089178f02e8d82eb37c61b` (the package DLL proven on the test PCs; a rebuild of the public tree differs by 20 timestamp bytes). Checks after publishing: `releases/latest` = v0.3.6; test_installer -Online 336 of 336; real-feed update 0.3.5 -> 0.3.6 (`lab/rehearse-036.ps1 -PostPublish`) 4 checks, 0 failed.
