@@ -29,6 +29,7 @@ What it does
   then does the game shut Steam down.
 - The partner's character aims up and down (0.3.5): while a player aims, the partner's PC shows the pistol arm raised or lowered like the player's own (gamepad and keyboard +
   mouse alike). Before, the partner always aimed level. Moira's flashlight is aimed through another path of the game and is not covered.
+- The two-player cabinet of Episode 1 (0.3.7): when the first player has pulled the cabinet and the second player goes to the other side and uses it too, the second press now reaches the other PC. Before, it stayed on one PC: the player who pulled stayed in the pulling pose and neither player could go on (public issue #4). The cabinet scene then runs to its end on both PCs.
 - The weapon bench (0.3.6): when your partner uses a weapon bench, your PC no longer tries to open it as well. Before, that crashed the game of the other player (an access violation
   inside the game's own code: the bench's action starts with no player to use it); it was found in the logs that a player sent in (issues #2 and #3 of the public repository). The bench
   screen is each player's own; nothing of it is shared. If the game does stop, the crash log now also names the game's own failed check when that was the cause.
@@ -99,6 +100,7 @@ Limits
 - The partner's motions (0.3.2): a partner carrying a box walks without the carrying pose; ladders and climbing were not reached in the lab.
 - The blade traps of Episode 1 (and similar traps that the story starts) run on each PC from the story flag, so their blades can be at different phases on
   the two screens; damage is always decided on the PC of the player who is hit.
+- Version 0.3.7 (the two-player cabinet): shown on two PCs by calling the game's own handler of the second press on the guest (the real key press at that prompt could not be made in the lab, so it was NOT shown with a real key); before the fix the host stayed in the pulling pose for good, with the fix both PCs ended in the same state with the same positions. The case that the host's human is the one who plays the second character was not run. The same issue also reports that the prison window glass breaks only for the player who hit it, that the second player's game stops at some doors, drawers and documents, and that walking animations slide: none of these could be reproduced in the lab, so they are NOT fixed in 0.3.7.
 - Version 0.3.6 (the weapon bench): the cause is shown in two real logs of a player (both PCs, version 0.3.5) and in the game's code; the fix is covered by unit tests and a two-PC
   regression. The bench itself could not be brought up in the lab (it is not in the lists of the game's first area when a test jumps there), so the crash was NOT reproduced and the fix
   was NOT shown on a real bench. Other hand-operated objects of the game that start an action with a player (levers, boards, drilled rocks: 0.3.2) were looked at; a few more

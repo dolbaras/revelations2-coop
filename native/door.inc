@@ -194,6 +194,7 @@ static void w_sm_tick(void)
     if (now - g_w_sm_scan_t < 100) return;   /* 10 Hz is plenty for a door */
     g_w_sm_scan_t = now;
     w_sm_scan(1);
+    raise2_tick();   /* 0.3.7: the partner's second press on the cabinet waits here for this PC's chain (raise2.inc) */
     w_sm_acc_tick(now);
     if (g_w_rp_check.obj && now - g_w_rp_check.t >= 500) {
         int act = (int)rd32(g_w_rp_check.obj + 0x1A54);
@@ -489,12 +490,13 @@ static void w_sm_command(const char *arg, char *out, int size)
     if (!strncmp(arg, "coop", 4)) g_w_sm_coop = atoi(arg + 4);   /* 0 off, 1 actor written into the action manager (6d, does not work: the actor lives in the action instance), 2 the press event is started on the presser's puppet (6e) */
     else if (!strncmp(arg, "on", 2)) g_w_sm_sync = 1;
     else if (!strncmp(arg, "off", 3)) g_w_sm_sync = 0;
+    else if (!strncmp(arg, "raise2", 6)) g_r2r_on = atoi(arg + 6) != 0;   /* 0.3.7: `net w doors raise2 0|1` the cabinet hand-over */
     else if (!strncmp(arg, "access", 6)) g_w_sm_access = atoi(arg + 6) != 0;   /* stage 10: mAccessType held at 0 for a replayed press */
     else if (sscanf(arg, "log %d", &v) == 1) g_w_sm_log = v;
     o += snprintf(out + o, size - o, "doors: sync %s, learned %u, sent %u, received %u (applied %u, already same %u, object missing %u), throttled %u, co-op set models skipped %u", g_w_sm_sync ? "on" : "off", g_w_sm_first, g_w_sm_tx, g_w_sm_rx, g_w_sm_applied, g_w_sm_same, g_w_sm_missing, g_w_sm_throttled, g_w_sm_skipped_coop);
     o += snprintf(out + o, size - o, "; co-op mirror %s (mode %d: 2 = stock press steps for shutters / pair co-op, 3 = for all; sent %u, received %u, applied %u, full press %u, refused here %u, echoes not sent %u, alias %u, access held %u (switch %d))",
                   g_w_sm_coop ? "ON" : "off", g_w_sm_coop, g_w_sm_coop_tx, g_w_sm_coop_rx, g_w_sm_coop_applied, g_w_sm_full, g_w_sm_replay_refused, g_w_sm_echo_skip, g_w_sm_alias, g_w_sm_access_ovr, g_w_sm_access);
-    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u; weapon bench actions not replayed %u", g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_remodel_skip);
+    o += snprintf(out + o, size - o, "; movable set models: actions not sent %u, not replayed %u; weapon bench actions not replayed %u; cabinet hand-over %s (second presses sent %u, received %u, replayed %u, dropped %u, waits %u)", g_w_sm_move_skip, g_w_sm_move_refused, g_w_sm_remodel_skip, g_r2r_on ? "on" : "off", g_r2r_tx, g_r2r_rx, g_r2r_applied, g_r2r_dropped, g_r2r_waited);
     if (!strncmp(arg, "info", 4)) {   /* net w doors info <a> <b> <c>: the set model and its embedded action object (+0x1A38): words 0..0x30 and the class chain */
         int a = 0;
         unsigned b = 0, c = 0;

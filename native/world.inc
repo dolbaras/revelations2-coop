@@ -49,6 +49,7 @@ static int w_jmp(unsigned target, int n, void *hook)
 enum { WK_ENEMIES = 1 };           /* WORLD batch kinds */
 enum { EV_W_SPAWN = 0x120, EV_W_HIT, EV_W_DEATH, EV_W_PICKUP, EV_W_ITEM_GONE, EV_W_PDMG, EV_W_FLAG, EV_W_SCENE, EV_W_GRANT, EV_W_DOOR, EV_W_BARRIER, EV_W_SNAP, EV_W_SF, EV_W_BGL, EV_W_PROP, EV_W_SFD };   /* CP_EV_USER + n: world events (docs\world.md); 0x12E PROP / 0x12F SF digest: stage 10 */
 enum { EV_W_HITDI = 0x130 };   /* 0.2.0 MHIT: client -> host, a real blow of the client's human on a replica (meleehit_logic.h, 96 bytes) */
+enum { EV_W_RAISE2 = 0x136 };   /* 0.3.7 raise2.inc: the second press of the two-player cabinet (uSmRaise), one PC -> the other */
 enum { EV_W_THROW = 0x134, EV_W_BOOM = 0x135 };   /* combat4: the thrower's PC -> the other: a projectile the local human launched (invmirror_logic.h th_*); 0x131..0x133 are the inventory mirror (story.inc);
                                                   * bomb: 0x135 BOOM, the thrower's bomb explodes (tb_*), the other PC explodes its copy there */
 #include "meleehit_logic.h"
@@ -542,6 +543,7 @@ static void w_orphan_status(char *out, int size);
 #include "scene.inc"   /* scene032: the cutscene sync (needs story.inc; door.inc calls scene_door_veto) */
 #include "pitch.inc"   /* 0.3.5: the partner's aim pitch on the puppet (a stub in the engine's aim pose function) */
 #include "pgate.inc"   /* 0.3.4: the partner gate of the stage change (needs scene.inc: sc_partner; scen.inc reports the hold) */
+#include "raise2.inc"   /* 0.3.7: the cabinet hand-over (issue #4 item 5) */
 #include "door.inc"
 #include "objsync.inc"
 #include "scen.inc"
@@ -693,6 +695,7 @@ static int w_install(void)
     scene_install(&ok);
     pgate_install();
     pit_install();
+    raise2_install(&ok);
     scen_install(&ok);
     for (int i = 0; i < W_NVT; i++) {   /* slot 234 of every enemy class vtable (checked against the value read from the image) */
         unsigned slot = w_vts[i].vt + 4 * 234, cur = 0;
@@ -1756,6 +1759,9 @@ static void w_on_event(const cp_event *e)
         break;
     case EV_W_SFD:   /* the other PC's scenario flags at the end of its quiet window (scen.inc, stage 10) */
         scen_digest_event(e);
+        break;
+    case EV_W_RAISE2:   /* 0.3.7: the partner's second press on the two-player cabinet (raise2.inc) */
+        raise2_event(e);
         break;
     case EV_W_THROW:   /* combat4: the partner launched a projectile */
         w_throw_apply(e);
